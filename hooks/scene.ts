@@ -67,6 +67,8 @@ export const PALETTE = {
   r: '#e5484d', // bat eyes, ghost tongue, health
   F: '#e8ecf7', // ghost
   f: '#b4bcd6', // ghost, shaded
+  G: '#4f7fd1', // shield
+  g: '#35589c', // shield, shaded
 } as const
 
 // Top of the sky down to the horizon, two pixel rows each.
@@ -86,6 +88,7 @@ const ROAD_EDGE = '#6a5739'
 const ROAD_LINE = '#d9c9a0'
 const FLASH = '#ffffff'
 export const HURT = '#ff8f8f' // the hero, struck
+const STRUCK = 4 // ticks the hero stays red: a second, long enough to catch
 
 type Letter = keyof typeof PALETTE
 export type Sprite = { name: string; rows: readonly string[]; width: number }
@@ -183,6 +186,19 @@ const SPEAR = sprite('spear', [
   'WWw',
   '.w.',
   ...Array.from({ length: 12 }, () => 'tT.'),
+])
+// Raised on the left arm while the hero waits to be answered.
+const SHIELD = sprite('shield', [
+  '..KKKKK..',
+  '.KGGGGGK.',
+  'KGGGWGGgK',
+  'KGGGWGGgK',
+  'KGWWWWWgK',
+  'KGGGWGGgK',
+  'KGGGWGGgK',
+  '.KGGWGgK.',
+  '..KgggK..',
+  '...KKK...',
 ])
 // Slung across the back for the road, the head over the right shoulder.
 const SPEAR_BACK = sprite('spear-back', [
@@ -311,6 +327,16 @@ const BURSTS = [
 /** How many monsters have fallen `tick` ticks into a fight. */
 export function killsAt(tick: number): number {
   return Math.floor(tick / WAVE) + (tick % WAVE > FELLED ? 1 : 0)
+}
+
+/**
+ * The tick a fight stopped at `tick` is held at: the start of its beat, the
+ * monster at rest, or the next monster where this one has already fallen.
+ */
+export function holdAt(tick: number): number {
+  const t = tick % WAVE
+
+  return t > FELLED ? tick - t + WAVE : tick - (t % BEAT)
 }
 
 // What is left of the slime: a puff, then wisps. Drawn at double size.
@@ -500,14 +526,31 @@ export type Cast = {
   stamps: Placed[] // back to front
 }
 
+// What a frame shows beside the mode: `held` is the frame a guard began at,
+// `hurtAt` the frame a tool last failed at, `opens` which monster the fight
+// opened on (the fight's first frame, where none is given).
+export type Moment = {
+  held?: number | undefined
+  hurtAt?: number | undefined
+  opens?: number | undefined
+}
+
 /**
  * The cast of one frame.
  *
  * `frame` counts up for the whole session; `since` is the frame the mode
  * began at. Walking moves the road by `frame`; a fight and its victory hold
- * it where the walk stopped and time themselves from `since`.
+ * it where the walk stopped and time themselves from `since`. A guard is
+ * the fight as it stood at `moment.held`.
  */
-export function compose(mode: HeroMode, frame: number, width = WIDTH, since = 0, height = HEIGHT): Cast {
+export function compose(
+  mode: HeroMode,
+  frame: number,
+  width = WIDTH,
+  since = 0,
+  height = HEIGHT,
+  moment: Moment = {},
+): Cast {
   const { horizon } = stageOf(width, height)
   const heroX = Math.floor((width - HERO_STAND.width) / 2)
   // The hero stands a pixel above the bottom edge, which a step's bob takes up.
@@ -545,14 +588,17 @@ export function compose(mode: HeroMode, frame: number, width = WIDTH, since = 0,
   const cast: Cast = { travel: since * SPEED, drift: frame, shadows: [heroShadow], stamps: [] }
   const smoke = (sprite: Sprite, y: number): Placed => ({ sprite, x: center(sprite, 2), y, scale: 2 })
 
-  if (mode === 'battle') {
-    const wave = Math.floor(tick / WAVE)
-    const t = tick % WAVE
+  if (mode === 'battle' || mode === 'guard') {
+    const isGuard = mode === 'guard'
+    // On guard the fight stands at the tick it was held on, a beat's start.
+    const fought = isGuard ? (moment.held ?? frame) - since : tick
+    const wave = Math.floor(fought / WAVE)
+    const t = fought % WAVE
     const beat = t % BEAT
     const round = Math.floor(t / BEAT)
     const isFighting = t <= FELLED
     // Each fight opens on a different monster, and each wave brings the next.
-    const kind = (n: number) => MONSTERS[(since + n) % MONSTERS.length] ?? SLIME_KIND
+    const kind = (n: number) => MONSTERS[((moment.opens ?? since) + n) % MONSTERS.length] ?? SLIME_KIND
     const pose = (one: Monster) => one.frames[frame % one.frames.length] ?? SLIME
     const x = center(SLIME)
     let health = HITS
@@ -579,19 +625,22 @@ export function compose(mode: HeroMode, frame: number, width = WIDTH, since = 0,
       cast.stamps.push({ sprite: pose(kind(wave + 1)), x, y: monsterY - (WAVE - t) * 5 })
     }
 
-    // The hero springs aside from a lunge and steps back after it. Now and
-    // then, the second lunge of every other wave, the spring comes too late.
+    // The hero springs aside from a lunge and steps back after it. What
+    // strikes the hero is a tool that failed, and nothing else.
     const isLunge = isFighting && beat === 6
-    const isHurt = isLunge && round === 1 && wave % 2 === 1
-    const aside = isHurt ? 1 : isLunge ? DODGE : isFighting && beat === 7 ? 3 : 0
+    const sinceHurt = moment.hurtAt === undefined ? STRUCK : frame - moment.hurtAt
+    const isHurt = sinceHurt >= 0 && sinceHurt < STRUCK
+    const aside = isLunge ? DODGE : isFighting && beat === 7 ? 3 : 0
     // A thrust is the spear driven up the road at the monster.
     const reach = beat === 2 ? 8 : beat === 3 ? 5 : 0
     // Over the monster, under the hero: in a small scene the hero's head is up here.
     cast.stamps.push({ sprite: HEALTH[health] ?? STAR, x: 1, y: 1 })
     const hero = cast.shadows[0]
     if (hero) hero.cx += aside
-    cast.stamps.push({ ...at(HERO_STAND, aside, 0), tint: isHurt ? HURT : undefined })
+    // Struck, the hero is knocked a pixel back, toward us.
+    cast.stamps.push({ ...at(HERO_STAND, aside, isHurt ? 1 : 0), tint: isHurt ? HURT : undefined })
     cast.stamps.push(at(SPEAR, 18 + aside, 6 - reach))
+    if (isGuard) cast.stamps.push(at(SHIELD, -4, 12))
 
     return cast
   }
@@ -612,9 +661,16 @@ export function compose(mode: HeroMode, frame: number, width = WIDTH, since = 0,
 }
 
 // One frame of the pane as a grid of colors, a text column per pixel.
-export function drawScene(mode: HeroMode, frame: number, width = WIDTH, since = 0, height = HEIGHT): Grid {
+export function drawScene(
+  mode: HeroMode,
+  frame: number,
+  width = WIDTH,
+  since = 0,
+  height = HEIGHT,
+  moment: Moment = {},
+): Grid {
   const stage = stageOf(width, height)
-  const cast = compose(mode, frame, width, since, height)
+  const cast = compose(mode, frame, width, since, height, moment)
   const grid = landscape(stage, cast.travel, cast.drift)
   for (const one of cast.shadows) shadow(grid, one.cx, one.y, one.half, stage.horizon)
   for (const one of cast.stamps) stamp(grid, one.sprite, one.x, one.y, one)

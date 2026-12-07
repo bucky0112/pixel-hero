@@ -38,7 +38,7 @@ test('a picture is UNIT image pixels per scene pixel, fully opaque', async () =>
 })
 
 test('the picture shows the same cast as the blocks, sprite pixel for sprite pixel', async () => {
-  for (const [mode, frame] of [['walk', 0], ['battle', 1], ['victory', 5]] as const) {
+  for (const [mode, frame] of [['walk', 0], ['battle', 1], ['guard', 1], ['victory', 5]] as const) {
     const blocks = drawScene(mode, frame).flat()
     const { rgba } = paintScene(mode, frame)
 

@@ -21,7 +21,7 @@ import {
   stageOf,
   sunAt,
 } from './scene'
-import type { Stage } from './scene'
+import type { Moment, Stage } from './scene'
 
 export const UNIT = 6
 
@@ -139,11 +139,19 @@ function groundPixel(fx: number, fy: number, stage: Stage, travel: number): RGB 
 
 /**
  * One frame of the pane as RGBA pixels, `columns * UNIT` wide and
- * `rows * UNIT` tall. `frame` and `since` are as `compose` takes them.
+ * `rows * UNIT` tall. `frame`, `since` and `moment` are as `compose` takes
+ * them.
  */
-export function paintScene(mode: HeroMode, frame: number, columns = WIDTH, since = 0, rows = HEIGHT): Picture {
+export function paintScene(
+  mode: HeroMode,
+  frame: number,
+  columns = WIDTH,
+  since = 0,
+  rows = HEIGHT,
+  moment: Moment = {},
+): Picture {
   const stage = stageOf(columns, rows)
-  const cast = compose(mode, frame, columns, since, rows)
+  const cast = compose(mode, frame, columns, since, rows, moment)
   const width = columns * UNIT
   const height = rows * UNIT
   const rgba = new Uint8Array(width * height * 4)

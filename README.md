@@ -11,11 +11,15 @@ hero celebrates and walks on.
 | Claude is | The pane shows |
 | --- | --- |
 | idle | The hero walking, spear slung across the back |
-| working, or waiting on you | A fight: the hero thrusts, the monster lunges back, the hero springs aside |
+| working | A fight: the hero thrusts, the monster lunges back, the hero springs aside |
+| waiting on you | A guard: the hero raises a shield and the fight stands still until you answer |
 | done with the turn | A short victory, then walking again |
 
 - Three monsters take turns: a slime, a bat and a ghost. Three hits fell one,
   and the next drops in. The label counts how many have fallen in this turn.
+- The label under a guard says what is wanted: your permission, or an answer.
+- When a tool call fails or is refused, the hero is struck and flashes red.
+  Nothing else hurts the hero, so red always means something went wrong.
 - The scene fills the pane, whatever its size.
 - Drawn with half-block characters (`▀`), so it works in any terminal with
   24-bit color.
