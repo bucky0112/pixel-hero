@@ -8,7 +8,7 @@ import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
 import type { ProjectorStats } from './projector'
-import { drawScene, fit, killsAt, nextWave, toRuns } from './scene'
+import { drawScene, fit, isBossAt, killsAt, nextWave, toRuns } from './scene'
 import type { Moment } from './scene'
 
 const PANE = 'pixel-hero'
@@ -83,6 +83,7 @@ const LABEL: Record<HeroMode, string> = {
   victory: '★ Victory!',
 }
 const ASKING = '⚑ Needs your permission'
+const BOSS = '⚔ Boss fight!'
 const COLOR: Partial<Record<HeroMode, string>> = { guard: '#6cc0ff', victory: '#e0b03a' }
 
 export const register: Register = on => {
@@ -187,10 +188,16 @@ export const register: Register = on => {
     const now = await read($, mode)
     const began = await read($, since)
     const moment = await momentOf($)
-    const words = now === 'guard' && (await read($, waitingFor)) === 'permission prompt' ? ASKING : LABEL[now]
+    const fought = (await read($, frame)) - began
+    const words =
+      now === 'guard' && (await read($, waitingFor)) === 'permission prompt'
+        ? ASKING
+        : now === 'battle' && isBossAt(fought)
+          ? BOSS
+          : LABEL[now]
     const { width, height } = fit(e.props.bodyColumns, e.props.scroll.bodyRows, e.props.placement)
     // A long fight counts the monsters felled so far.
-    const felled = now === 'battle' ? killsAt((await read($, frame)) - began) : 0
+    const felled = now === 'battle' ? killsAt(fought) : 0
     const label = (
       <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={COLOR[now]}>
         {felled > 0 ? `${words} ${felled} felled` : words}

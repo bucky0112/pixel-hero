@@ -9,6 +9,7 @@ import {
   drawScene,
   fit,
   holdAt,
+  isBossAt,
   killsAt,
   nextWave,
   sprite,
@@ -253,6 +254,33 @@ test('allies stand by the hero in a fight, as many as there are', async () => {
   // The hero is all there beside them, cape and all.
   const cape = (allies: number) => count(drawScene('battle', 8, 60, 0, HEIGHT, { allies }), PALETTE.C)
   expect(cape(3)).toBe(cape(0))
+})
+
+test('after five monsters the ones that come are bosses, crowned', async () => {
+  expect(isBossAt(WAVE * 5 - 1)).toBe(false)
+  expect(isBossAt(WAVE * 5)).toBe(true)
+  expect(isBossAt(WAVE * 9 + 3)).toBe(true)
+
+  const crown = (tick: number) => count(drawScene('battle', tick), PALETTE.Q)
+  expect(crown(0)).toBe(0)
+  expect(crown(WAVE * 4)).toBe(0)
+  expect(crown(WAVE * 5)).toBeGreaterThan(0)
+  // The first boss is crowned as it drops in, where the sky is tall enough
+  // to see it come.
+  expect(count(drawScene('battle', WAVE * 5 - 1, WIDTH, 0, 80), PALETTE.Q)).toBeGreaterThan(0)
+})
+
+test('a boss is twice the size where the stage has room for one', async () => {
+  // Slimes throughout, so the same sprite is counted.
+  const picks = [{ wave: 0, kind: 0 }]
+  const slime = (tick: number, width: number, height: number) =>
+    count(drawScene('battle', tick, width, 0, height, { picks }), PALETTE.M)
+
+  expect(slime(WAVE * 5, 80, 80)).toBe(slime(0, 80, 80) * 4)
+  // Too narrow, or too short: a boss by its crown alone.
+  expect(slime(WAVE * 5, WIDTH, HEIGHT)).toBe(slime(0, WIDTH, HEIGHT))
+  expect(slime(WAVE * 5, 80, HEIGHT)).toBe(slime(0, 80, HEIGHT))
+  expect(slime(WAVE * 5, WIDTH, 80)).toBe(slime(0, WIDTH, 80))
 })
 
 test('on guard the hero holds a shield and the fight stands still', async () => {

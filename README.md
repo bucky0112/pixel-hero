@@ -19,6 +19,8 @@ hero celebrates and walks on.
   Claude is doing: a slime for a shell command, a bat for reading and
   searching, a ghost for writing files. Until a tool has had its say, they
   take turns. The label counts how many have fallen in this turn.
+- A long turn brings bosses: after five monsters have fallen, the ones that
+  follow wear a crown, and stand twice the size where the pane has room.
 - Each subagent at work is an ally at the hero's side, a small mage in a
   pointed hat, up to three of them.
 - The label under a guard says what is wanted: your permission, or an answer.
