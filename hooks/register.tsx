@@ -1,13 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, StateDollar } from 'claude-code'
 
-import type { HeroMode, HeroStyle } from '../types'
+import type { FoePick, HeroMode, HeroStyle } from '../types'
 import { TICK_MS, beginsAt, onStatus, onTick, startsFight } from './hero-state'
+import { foeFor, withPick } from './lineup'
 import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
 import type { ProjectorStats } from './projector'
-import { drawScene, fit, killsAt, toRuns } from './scene'
+import { drawScene, fit, killsAt, nextWave, toRuns } from './scene'
 import type { Moment } from './scene'
 
 const PANE = 'pixel-hero'
@@ -19,6 +20,7 @@ const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
 const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
 const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
 const opens = atom({ plugin: 'pixel-hero', key: 'opens' } as const, 0)
+const picks = atom({ plugin: 'pixel-hero', key: 'picks' } as const, [] as FoePick[])
 const hurtAt = atom({ plugin: 'pixel-hero', key: 'hurtAt' } as const, null as number | null)
 const waitingFor = atom({ plugin: 'pixel-hero', key: 'waitingFor' } as const, '')
 const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
@@ -44,15 +46,30 @@ async function enter($: StateDollar, next: HeroMode) {
   const at = await read($, frame)
   const began = beginsAt(prev, next, at, await read($, since), await read($, held))
   if (next === 'guard') await update($, held, () => at)
-  if (startsFight(prev, next)) await update($, opens, () => at)
+  if (startsFight(prev, next)) {
+    await update($, opens, () => at)
+    await update($, picks, () => [])
+  }
   await update($, since, () => began)
   await update($, mode, () => next)
+}
+
+// Has `tool` pick the next monster of the fight under way, if it picks one.
+async function pick($: StateDollar, tool: string) {
+  const kind = foeFor(tool)
+  const now = await read($, mode)
+  if (kind === undefined || (now !== 'battle' && now !== 'guard')) return
+  // A guard's fight stands at the tick it was held on.
+  const at = now === 'guard' ? await read($, held) : await read($, frame)
+  const wave = nextWave(at - (await read($, since)))
+  await update($, picks, was => withPick(was, wave, kind))
 }
 
 // What the scene shows beside the mode.
 const momentOf = async ($: StateDollar): Promise<Moment> => ({
   held: await read($, held),
   opens: await read($, opens),
+  picks: await read($, picks),
   hurtAt: (await read($, hurtAt)) ?? undefined,
 })
 
@@ -143,10 +160,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Watches every tool call and changes none: one that fails, or is refused,
-  // strikes the hero. Should the watching itself fail, the call's own answer
-  // still goes on.
+  // Watches every tool call and changes none. The tool picks the monster of
+  // the next wave, and a call that fails, or is refused, strikes the hero.
+  // Should the watching itself fail, the call's own answer still goes on.
   on('tool.call', async ($, e, next) => {
+    await pick($, e.tool)
     const ran = await next(e)
     if (ran.deny !== undefined || ran.isError === true) {
       const at = await read($, frame)

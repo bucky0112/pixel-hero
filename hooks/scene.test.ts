@@ -1,6 +1,19 @@
 import { expect, test } from 'claude-code/testing'
 
-import { HEIGHT, HURT, PALETTE, WAVE, WIDTH, drawScene, fit, holdAt, killsAt, sprite, toRuns } from './scene'
+import {
+  HEIGHT,
+  HURT,
+  PALETTE,
+  WAVE,
+  WIDTH,
+  drawScene,
+  fit,
+  holdAt,
+  killsAt,
+  nextWave,
+  sprite,
+  toRuns,
+} from './scene'
 
 test('a sprite with uneven rows fails, naming the row', async () => {
   expect(() => sprite('bad', ['KK', 'K'])).toThrow(/bad.*row 1/)
@@ -198,6 +211,32 @@ test('the monster met before a question is the one fought after it', async () =>
     expect(has(grid, 'U')).toBe(true)
     expect(has(grid, 'M')).toBe(false)
   }
+})
+
+test('a tool picks the next monster not yet on stage', async () => {
+  expect(nextWave(0)).toBe(1)
+  expect(nextWave(20)).toBe(1)
+  // The second monster is already dropping in: the pick is for the third.
+  expect(nextWave(21)).toBe(2)
+  expect(nextWave(WAVE + 3)).toBe(2)
+})
+
+test('the monster a tool picked is the one the wave brings', async () => {
+  const has = (grid: string[][], letter: 'M' | 'U') => count(grid, PALETTE[letter]) > 0
+  // Opening on the slime, the second wave would bring the bat: an edit made
+  // it a ghost, and a shell command the wave after a slime again.
+  const picks = [
+    { wave: 1, kind: 2 },
+    { wave: 2, kind: 0 },
+  ]
+  const at = (tick: number) => drawScene('battle', tick, WIDTH, 0, HEIGHT, { opens: 0, picks })
+
+  expect(has(at(0), 'M')).toBe(true)
+  expect(has(at(WAVE), 'M') || has(at(WAVE), 'U')).toBe(false)
+  expect(has(drawScene('battle', WAVE, WIDTH, 0, HEIGHT, { opens: 0 }), 'U')).toBe(true)
+  // Dropping in at the end of the second wave, and there through the third.
+  expect(has(at(WAVE * 2 - 1), 'M')).toBe(true)
+  expect(has(at(WAVE * 2), 'M')).toBe(true)
 })
 
 test('on guard the hero holds a shield and the fight stands still', async () => {

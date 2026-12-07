@@ -1,7 +1,8 @@
 // Pure drawing: sprites and scenes as color grids, then grids as text runs.
 // Nothing here touches `$`, so it is tested on its own.
 
-import type { HeroMode } from '../types'
+import type { FoePick, HeroMode } from '../types'
+import { foeAt } from './lineup'
 
 export const WIDTH = 40 // default width in pixels, one per text column
 export const HEIGHT = 44 // pixels; two pixel rows make one text row
@@ -329,6 +330,11 @@ export function killsAt(tick: number): number {
   return Math.floor(tick / WAVE) + (tick % WAVE > FELLED ? 1 : 0)
 }
 
+/** The first wave whose monster is not on stage `tick` ticks into a fight. */
+export function nextWave(tick: number): number {
+  return Math.floor(tick / WAVE) + (tick % WAVE >= ENTERS ? 2 : 1)
+}
+
 /**
  * The tick a fight stopped at `tick` is held at: the start of its beat, the
  * monster at rest, or the next monster where this one has already fallen.
@@ -533,6 +539,8 @@ export type Moment = {
   held?: number | undefined
   hurtAt?: number | undefined
   opens?: number | undefined
+  // What the tools have picked for the waves of this fight.
+  picks?: readonly FoePick[] | undefined
 }
 
 /**
@@ -598,7 +606,8 @@ export function compose(
     const round = Math.floor(t / BEAT)
     const isFighting = t <= FELLED
     // Each fight opens on a different monster, and each wave brings the next.
-    const kind = (n: number) => MONSTERS[((moment.opens ?? since) + n) % MONSTERS.length] ?? SLIME_KIND
+    const kind = (n: number) =>
+      MONSTERS[foeAt(moment.picks ?? [], n, moment.opens ?? since) % MONSTERS.length] ?? SLIME_KIND
     const pose = (one: Monster) => one.frames[frame % one.frames.length] ?? SLIME
     const x = center(SLIME)
     let health = HITS
