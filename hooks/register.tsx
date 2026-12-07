@@ -1,0 +1,166 @@
+import { atom, read, update } from 'claude-code'
+import type { Register, StateDollar } from 'claude-code'
+
+import type { HeroMode, HeroStyle } from '../types'
+import { TICK_MS, onStatus, onTick } from './hero-state'
+import { paintScene, toBase64 } from './paint'
+import type { Picture } from './paint'
+import { createProjector } from './projector'
+import type { ProjectorStats } from './projector'
+import { drawScene, fit, killsAt, toRuns } from './scene'
+
+const PANE = 'pixel-hero'
+const TITLE = '勇者'
+const VIEW = 'scene' // the Image's key, which a blit names
+
+const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
+const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
+const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
+const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
+
+// The clock's last reading, for the picture: its render hook draws from here
+// and not from the `frame` atom, which would redraw the whole pane each tick
+// where a blit swaps only the picture. `columns` is 0 until a picture is drawn.
+const live = { frame: 0, columns: 0, height: 0 }
+// The projector of this load, made at session.start; its stats for /hero debug.
+let stats: ProjectorStats | undefined
+let cleanUp = async () => {}
+
+const toSource = (picture: Picture) => ({
+  rgba: toBase64(picture.rgba),
+  width: picture.width,
+  height: picture.height,
+})
+
+// Switches mode, noting the frame it began at.
+async function enter($: StateDollar, next: HeroMode) {
+  if ((await read($, mode)) === next) return
+  const at = await read($, frame)
+  await update($, since, () => at)
+  await update($, mode, () => next)
+}
+
+const LABEL: Record<HeroMode, string> = {
+  walk: '勇者前進中…',
+  battle: '⚔ 戰鬥中！',
+  victory: '★ 勝利！',
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'hero',
+      description: 'Show the pixel hero pane',
+    })
+    void $.ui.open({ id: PANE, title: TITLE })
+    const projector = createProjector({
+      folder: async () => `/tmp/pixel-hero-${await $.session.id()}`,
+      now: () => $.clock.now(),
+      write: (path, base64) => $.fs.write(path, { base64 }),
+      remove: path => $.fs.remove(path),
+      blit: source => $.ui.blit({ requestId: PANE, key: VIEW, source }),
+    })
+    stats = projector.stats
+    cleanUp = projector.cleanUp
+    // Runs until the module reloads, where session.start starts a fresh one.
+    $.clock.every(TICK_MS, () => {
+      void (async () => {
+        const now = await update($, frame, n => n + 1)
+        const began = await read($, since)
+        await enter($, onTick(await read($, mode), now - began))
+        live.frame = now
+        if (live.columns === 0 || (await read($, style)) !== 'image') return
+        const picture = paintScene(await read($, mode), now, live.columns, await read($, since), live.height)
+        // Nothing mounted (the pane is closed): rest until it is drawn again.
+        if (!(await projector.show(picture))) live.columns = 0
+      })()
+    })
+
+    return next(e)
+  })
+
+  on('session.end', async (_, e, next) => {
+    await cleanUp()
+
+    return next(e)
+  })
+
+  // `/hero` opens the pane; `/hero image` and `/hero blocks` pick the drawing;
+  // `/hero debug` says how the frames are reaching the terminal.
+  on('command.run', { command: 'hero' }, async ($, e) => {
+    const wanted = e.args.trim()
+    if (wanted === 'debug') {
+      if (!stats) return { text: '勇者還沒開始播放。' }
+      const lines = [
+        `畫法 ${await read($, style)}，傳送方式 ${stats.via}`,
+        `已顯示 ${stats.shown} 格，跳過 ${stats.skipped} 格，被拒 ${stats.denied} 格`,
+        `最近一格：寫檔 ${stats.writeMs}ms，送出 ${stats.blitMs}ms（每格間隔 ${TICK_MS}ms）`,
+      ]
+      if (stats.lastDeny) lines.push(`最近被拒原因：${stats.lastDeny}`)
+      if (stats.fileError) lines.push(`已放棄檔案方式：${stats.fileError}`)
+
+      return { text: lines.join('\n') }
+    }
+    if (wanted !== '' && wanted !== 'image' && wanted !== 'blocks') {
+      return { text: '用法：/hero、/hero image（真圖片）、/hero blocks（半格字元）、/hero debug' }
+    }
+    if (wanted !== '') await update($, style, () => wanted)
+    await $.ui.open({ id: PANE, title: TITLE })
+
+    return { text: wanted === '' ? '勇者面板已開啟。' : `勇者面板改用 ${wanted} 畫法。` }
+  })
+
+  on('session.state', async ($, e, next) => {
+    await enter($, onStatus(await read($, mode), e.status))
+
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const elements = $.ui.resolve(e)
+    const { Box, Text } = elements
+    const now = await read($, mode)
+    const began = await read($, since)
+    const { width, height } = fit(e.props.bodyColumns, e.props.scroll.bodyRows, e.props.placement)
+    // A long fight counts the monsters felled so far.
+    const felled = now === 'battle' ? killsAt((await read($, frame)) - began) : 0
+    const label = (
+      <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={now === 'victory' ? '#e0b03a' : undefined}>
+        {felled > 0 ? `${LABEL[now]} 已擊倒 ${felled}` : LABEL[now]}
+      </Text>
+    )
+
+    // A picture where the surface has them; the ticks then blit over it.
+    if ('Image' in elements && (await read($, style)) === 'image') {
+      const { Image } = elements
+      live.columns = width
+      live.height = height
+      const picture = paintScene(now, live.frame, width, began, height)
+
+      return (
+        <Box flexDirection="column">
+          <Image key={VIEW} source={toSource(picture)} columns={width} rows={height / 2} alt={LABEL[now]} />
+          {label}
+        </Box>
+      )
+    }
+
+    live.columns = 0
+    const lines = toRuns(drawScene(now, await read($, frame), width, began, height))
+
+    return (
+      <Box flexDirection="column">
+        {lines.map(runs => (
+          <Text wrap="clip">
+            {runs.map(run => (
+              <Text color={run.fg} backgroundColor={run.bg}>
+                {run.text}
+              </Text>
+            ))}
+          </Text>
+        ))}
+        {label}
+      </Box>
+    )
+  })
+}

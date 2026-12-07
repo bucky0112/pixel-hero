@@ -1,0 +1,237 @@
+import { expect, test } from 'claude-code/testing'
+
+import { HEIGHT, HURT, PALETTE, WAVE, WIDTH, drawScene, fit, killsAt, sprite, toRuns } from './scene'
+
+test('a sprite with uneven rows fails, naming the row', async () => {
+  expect(() => sprite('bad', ['KK', 'K'])).toThrow(/bad.*row 1/)
+})
+
+test('every pixel of both scenes is painted', async () => {
+  for (const mode of ['walk', 'battle'] as const) {
+    const grid = drawScene(mode, 0)
+
+    expect(grid.length).toBe(HEIGHT)
+    for (const row of grid) {
+      expect(row.length).toBe(WIDTH)
+      expect(row.every(color => typeof color === 'string' && color.length > 0)).toBe(true)
+    }
+  }
+})
+
+test('walking animates from one frame to the next', async () => {
+  expect(drawScene('walk', 0)).not.toEqual(drawScene('walk', 1))
+})
+
+test('the slime shows up only in battle', async () => {
+  const hasSlime = (mode: 'walk' | 'battle' | 'victory') =>
+    drawScene(mode, 0).some(row => row.includes(PALETTE.M))
+
+  expect(hasSlime('walk')).toBe(false)
+  expect(hasSlime('battle')).toBe(true)
+  expect(hasSlime('victory')).toBe(false)
+})
+
+test('the victory opens in smoke where the slime was, which then clears', async () => {
+  const smoke = (tick: number) =>
+    drawScene('victory', tick).flat().filter(color => color === PALETTE.Y).length
+
+  expect(smoke(0)).toBeGreaterThan(smoke(2))
+  expect(smoke(2)).toBeGreaterThan(0)
+  expect(smoke(4)).toBe(0)
+})
+
+test('the victory sparkles twinkle from tick to tick', async () => {
+  expect(drawScene('victory', 4)).not.toEqual(drawScene('victory', 5))
+})
+
+const count = (grid: string[][], color: string) =>
+  grid.flat().filter(one => one === color).length
+
+test('the hero is drawn in detail: hair in three tones, a lit cape', async () => {
+  const grid = drawScene('walk', 1)
+
+  for (const letter of ['H', 'h', 'd', 'C', 'R', 'c'] as const) {
+    expect(count(grid, PALETTE[letter])).toBeGreaterThan(0)
+  }
+})
+
+test('the walk is a four-frame cycle with a bob', async () => {
+  const frames = [0, 1, 2, 3].map(frame => drawScene('walk', frame))
+  // The topmost hair row moves down on a step and back up between steps.
+  const top = (grid: string[][]) => grid.findIndex(row => row.includes(PALETTE.h))
+
+  expect(top(frames[0]!)).toBe(top(frames[1]!) + 1)
+  expect(top(frames[2]!)).toBe(top(frames[3]!) + 1)
+  expect(frames[0]).not.toEqual(frames[2])
+})
+
+test('the scene takes the width it is given, the hero kept whole', async () => {
+  const hair = count(drawScene('battle', 2), PALETTE.H)
+
+  expect(hair).toBeGreaterThan(0)
+  for (const width of [28, 40, 56]) {
+    const grid = drawScene('battle', 2, width)
+
+    expect(grid.every(row => row.length === width)).toBe(true)
+    expect(count(grid, PALETTE.H)).toBe(hair)
+  }
+})
+
+test('entering battle keeps the road where the walk left it', async () => {
+  // Ground rows only: the hero and the slime differ, the far corner does not.
+  const corner = (grid: string[][]) => grid.slice(20).map(row => row.slice(0, 4))
+
+  expect(corner(drawScene('battle', 7, WIDTH, 7))).toEqual(corner(drawScene('walk', 7)))
+})
+
+test('a scene stays within a run budget the pane can draw', async () => {
+  for (const mode of ['walk', 'battle', 'victory'] as const) {
+    for (const frame of [0, 1, 2, 3]) {
+      const runs = toRuns(drawScene(mode, frame)).reduce((sum, line) => sum + line.length, 0)
+
+      expect(runs).toBeLessThan(420)
+    }
+  }
+})
+
+test('runs fold two pixel rows into one text row of full width', async () => {
+  const lines = toRuns(drawScene('walk', 0))
+
+  expect(lines.length).toBe(HEIGHT / 2)
+  for (const runs of lines) {
+    expect(runs.reduce((sum, run) => sum + run.text.length, 0)).toBe(WIDTH)
+    // Neighbours with the same colors are merged into one run.
+    runs.slice(1).forEach((run, i) => {
+      const prev = runs[i]
+      expect(prev?.fg === run.fg && prev?.bg === run.bg).toBe(false)
+    })
+  }
+})
+
+test('the scene takes the height it is given too, the hero kept whole', async () => {
+  const hair = count(drawScene('walk', 1), PALETTE.H)
+  const grid = drawScene('walk', 1, 60, 0, 60)
+
+  expect(grid.length).toBe(60)
+  expect(grid.every(row => row.length === 60)).toBe(true)
+  expect(count(grid, PALETTE.H)).toBe(hair)
+  // More room is more of both: sky above the horizon, ground below it.
+  // Down the right edge, clear of the clouds: rows of the sky's top band.
+  const sky = (one: string[][]) => one.filter(row => row.at(-1) === '#1f2d5e').length
+  expect(sky(grid)).toBeGreaterThan(sky(drawScene('walk', 1)))
+})
+
+test('a docked pane is filled, less the label row; an inline one stays small', async () => {
+  expect(fit(78, 31, 'dock')).toEqual({ width: 78, height: 60 })
+  expect(fit(300, 100, 'full')).toEqual({ width: 120, height: 96 })
+  expect(fit(100, 40, 'inline')).toEqual({ width: 64, height: 32 })
+})
+
+test('a small pane gets a small scene, never one bigger than its room', async () => {
+  expect(fit(40, 20, 'dock')).toEqual({ width: 40, height: 38 })
+  expect(fit(18, 13, 'dock')).toEqual({ width: 18, height: 24 })
+  expect(fit(30, 9, 'inline')).toEqual({ width: 30, height: 20 })
+  // Smaller than anything worth drawing: the least there is.
+  expect(fit(5, 3, 'dock')).toEqual({ width: 12, height: 20 })
+})
+
+test('the hero is whole wherever there is room for one, and small scenes still draw', async () => {
+  const hair = count(drawScene('battle', 0), PALETTE.H)
+
+  expect(count(drawScene('battle', 0, 24, 0, 24), PALETTE.H)).toBe(hair)
+  for (const mode of ['walk', 'battle', 'victory'] as const) {
+    for (const tick of [0, 6, 19, 22]) {
+      const grid = drawScene(mode, tick, 12, 0, 20)
+
+      expect(grid.length).toBe(20)
+      expect(grid.every(row => row.length === 12 && row.every(color => color.startsWith('#')))).toBe(true)
+    }
+  }
+})
+
+// The leftmost column the hero's hair is seen in.
+const heroLeft = (grid: string[][]) =>
+  Math.min(...grid.flatMap(row => row.flatMap((color, x) => (color === PALETTE.H ? [x] : []))))
+
+test('the hero springs aside from the monster\'s lunge, unhurt', async () => {
+  const stood = heroLeft(drawScene('battle', 5))
+  const lunge = drawScene('battle', 6)
+
+  expect(heroLeft(lunge)).toBeGreaterThan(stood + 4)
+  expect(count(lunge, HURT)).toBe(0)
+  expect(heroLeft(drawScene('battle', 8))).toBe(stood)
+})
+
+test('now and then the dodge fails: the hero flashes, struck', async () => {
+  // The second lunge of every other wave lands.
+  const struck = WAVE + 14
+
+  expect(count(drawScene('battle', struck - 1), HURT)).toBe(0)
+  expect(count(drawScene('battle', struck), HURT)).toBeGreaterThan(0)
+  expect(count(drawScene('battle', 14), HURT)).toBe(0)
+})
+
+test('the hero wears a leaf, a mustard cape and red boots', async () => {
+  const grid = drawScene('walk', 1)
+
+  expect(count(grid, '#5fbf4a')).toBeGreaterThan(0)
+  expect(PALETTE.C).toBe('#d9a521')
+  expect(PALETTE.B).toBe('#c0392b')
+})
+
+test('each hit takes a pip off the monster, and the third fells it', async () => {
+  const pips = (tick: number) => count(drawScene('battle', tick), PALETTE.r)
+
+  expect(pips(0)).toBeGreaterThan(pips(2))
+  expect(pips(2)).toBeGreaterThan(pips(10))
+  expect(pips(19)).toBe(0)
+  expect(killsAt(18)).toBe(0)
+  expect(killsAt(19)).toBe(1)
+  expect(killsAt(WAVE + 19)).toBe(2)
+})
+
+test('a felled monster goes up in smoke and another kind takes its place', async () => {
+  const has = (tick: number, letter: 'M' | 'U' | 'Y') =>
+    count(drawScene('battle', tick), PALETTE[letter]) > 0
+
+  expect(has(19, 'Y')).toBe(true)
+  expect(has(19, 'M')).toBe(false)
+  // The next wave: a bat where the slime was.
+  expect(has(WAVE, 'U')).toBe(true)
+  expect(has(WAVE, 'M')).toBe(false)
+})
+
+test('battles do not all open on the same monster', async () => {
+  const slimes = [0, 1, 2].map(since => count(drawScene('battle', since, WIDTH, since), PALETTE.M) > 0)
+
+  expect(slimes).toEqual([true, false, false])
+})
+
+test('the bat flaps', async () => {
+  expect(drawScene('battle', WAVE)).not.toEqual(drawScene('battle', WAVE + 1))
+})
+
+test('the spear is on the hero\'s back while walking, in hand in a fight', async () => {
+  // The hero is 20 wide, centred: the columns the spearhead is seen in.
+  const left = (WIDTH - 20) / 2
+  const blade = (mode: 'walk' | 'battle') =>
+    drawScene(mode, 0).flatMap(row => row.flatMap((color, x) => (color === PALETTE.W ? [x - left] : [])))
+
+  expect(blade('walk').length).toBeGreaterThan(0)
+  expect(blade('walk').every(x => x >= 2 && x < 18)).toBe(true)
+  expect(blade('battle').every(x => x >= 18)).toBe(true)
+})
+
+test('in victory a hand waves high, clear of the hair', async () => {
+  const columns = (grid: string[][], color: string) =>
+    grid.flatMap(row => row.flatMap((one, x) => (one === color ? [x] : [])))
+  const hands = [4, 5].map(tick => {
+    const grid = drawScene('victory', tick)
+
+    return Math.max(...columns(grid, PALETTE.S)) - Math.max(...columns(grid, PALETTE.H))
+  })
+
+  expect(hands[0]).toBeGreaterThan(2)
+  // It waves: a pixel further out on every other tick.
+  expect(hands[1]).not.toBe(hands[0])
+})

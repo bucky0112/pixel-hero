@@ -1,0 +1,8 @@
+{
+  "name": "pixel-hero",
+  "version": "0.1.0",
+  "description": "A pixel-art hero walks on in a pane, and fights monsters while Claude is working",
+  "author": { "name": "bucky0112" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,3 @@
+# The engine writes its typings here when it loads the mod.
+.claude-plugin/types/
+.DS_Store

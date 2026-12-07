@@ -1,0 +1,61 @@
+import { expect, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'pixel-hero',
+  component: 'Pane',
+  requestId: 'pixel-hero',
+  props: {
+    title: '勇者',
+    isFocused: false,
+    bodyColumns: 40,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+test('the hero walks, fights while Claude works, then wins', async ($, on) => {
+  on('session.state', (_, e) => ({ status: e.status }))
+
+  // Each status in turn, the label checked on every surface.
+  const steps = [
+    [{ status: 'idle' }, '勇者前進中…'],
+    [{ status: 'busy' }, '⚔ 戰鬥中！'],
+    [{ status: 'waiting', waitingFor: 'permission prompt' }, '⚔ 戰鬥中！'],
+    // The turn ends: the fight is won.
+    [{ status: 'idle' }, '★ 勝利！'],
+  ] as const
+
+  for (const [state, label] of steps) {
+    await $.session.state(state)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      expect((await ui.find({ type: 'Text', text: label }))?.text).toBe(label)
+      await ui.unmount()
+    }
+  }
+})
+
+test('the pane is blocks until /hero image asks for a picture', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'hero' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+
+  const blocks = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await blocks.find({ type: 'Image' })).toBeUndefined()
+  await blocks.unmount()
+
+  await $.command.run({
+    command: 'hero',
+    args: 'image',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+  const picture = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await picture.find({ type: 'Image' }))?.props.columns).toBe(40)
+  await picture.unmount()
+
+  // The desktop has no Image: it draws blocks whatever the style.
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await desktop.find({ type: 'Text', text: '勇者前進中…' }))?.text).toBe('勇者前進中…')
+  await desktop.unmount()
+})
