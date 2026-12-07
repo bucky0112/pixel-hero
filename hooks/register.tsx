@@ -41,10 +41,13 @@ const toSource = (picture: Picture) => ({
   height: picture.height,
 })
 
-// Switches mode, noting the frame its clock starts from.
-async function enter($: StateDollar, next: HeroMode) {
+// Switches mode, noting the frame its clock starts from. `from` is the mode
+// the switch was decided on: where the mode has moved on since, it is dropped,
+// so the clock ending a victory cannot walk the hero out of a turn that began
+// in the same instant.
+async function enter($: StateDollar, next: HeroMode, from?: HeroMode) {
   const prev = await read($, mode)
-  if (prev === next) return
+  if (prev === next || (from !== undefined && prev !== from)) return
   const at = await read($, frame)
   const began = beginsAt(prev, next, at, await read($, since), await read($, held))
   if (next === 'guard') await update($, held, () => at)
@@ -107,7 +110,8 @@ export const register: Register = on => {
       void (async () => {
         const now = await update($, frame, n => n + 1)
         const began = await read($, since)
-        await enter($, onTick(await read($, mode), now - began))
+        const was = await read($, mode)
+        await enter($, onTick(was, now - began), was)
         live.frame = now
         if (now % ROLL_CALL === 0) {
           const present = alliesOf(await $.agent.list())

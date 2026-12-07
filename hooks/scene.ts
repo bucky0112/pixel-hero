@@ -337,8 +337,8 @@ const CROWN = sprite('crown', ['Q..Q..Q', 'QqQQQqQ', 'QQQrQQQ', 'KKKKKKK'])
 // A long fight: the monsters after this many are bosses.
 const BOSS_AFTER = 5
 // The least stage a boss is drawn at twice the size on: narrower, its sides
-// are cut; shorter, its head is.
-const GIANT_ROOM = { width: 56, height: 72 }
+// are cut; shorter, its crown is as it rears back from a strike.
+const GIANT_ROOM = { width: 56, height: 76 }
 
 // The monster's health, drawn in the corner: `left` of three pips still red.
 const HITS = 3
@@ -368,9 +368,12 @@ export function killsAt(tick: number): number {
   return Math.floor(tick / WAVE) + (tick % WAVE > FELLED ? 1 : 0)
 }
 
-/** Whether the monster met `tick` ticks into a fight is a boss. */
+/**
+ * Whether a boss is on stage `tick` ticks into a fight: from the tick the
+ * first one starts to drop in.
+ */
 export function isBossAt(tick: number): boolean {
-  return Math.floor(tick / WAVE) >= BOSS_AFTER
+  return nextWave(tick) > BOSS_AFTER
 }
 
 /** The first wave whose monster is not on stage `tick` ticks into a fight. */

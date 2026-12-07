@@ -257,7 +257,9 @@ test('allies stand by the hero in a fight, as many as there are', async () => {
 })
 
 test('after five monsters the ones that come are bosses, crowned', async () => {
-  expect(isBossAt(WAVE * 5 - 1)).toBe(false)
+  expect(isBossAt(WAVE * 5 - 4)).toBe(false)
+  // From the tick the first boss starts to drop in: the crown is on stage.
+  expect(isBossAt(WAVE * 5 - 3)).toBe(true)
   expect(isBossAt(WAVE * 5)).toBe(true)
   expect(isBossAt(WAVE * 9 + 3)).toBe(true)
 
@@ -277,6 +279,10 @@ test('a boss is twice the size where the stage has room for one', async () => {
     count(drawScene('battle', tick, width, 0, height, { picks }), PALETTE.M)
 
   expect(slime(WAVE * 5, 80, 80)).toBe(slime(0, 80, 80) * 4)
+  // On the least stage that takes a giant, the crown is whole even as the
+  // boss rears back from a strike.
+  const crown = (tick: number) => count(drawScene('battle', tick, 56, 0, 76, { picks }), PALETTE.Q)
+  expect(crown(WAVE * 5 + 3)).toBe(crown(WAVE * 5))
   // Too narrow, or too short: a boss by its crown alone.
   expect(slime(WAVE * 5, WIDTH, HEIGHT)).toBe(slime(0, WIDTH, HEIGHT))
   expect(slime(WAVE * 5, 80, HEIGHT)).toBe(slime(0, 80, HEIGHT))
