@@ -16,6 +16,8 @@ declare module 'claude-code' {
       frame: number
       // The frame the current mode began at; through a guard, the fight's.
       since: number
+      // The frame the hero last stopped walking at.
+      road: number
       // The frame the last guard began at.
       held: number
       // Which monster the fight opened on: the frame it began at.

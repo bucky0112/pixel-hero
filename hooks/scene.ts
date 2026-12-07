@@ -587,6 +587,9 @@ export type Moment = {
   opens?: number | undefined
   // What the tools have picked for the waves of this fight.
   picks?: readonly FoePick[] | undefined
+  // The frame the hero last stopped walking at: where the road stands
+  // (the mode's first frame, where none is given).
+  road?: number | undefined
   // How many allies stand by the hero in a fight.
   allies?: number | undefined
 }
@@ -596,7 +599,7 @@ export type Moment = {
  *
  * `frame` counts up for the whole session; `since` is the frame the mode
  * began at. Walking moves the road by `frame`; a fight and its victory hold
- * it where the walk stopped and time themselves from `since`. A guard is
+ * it where the walk stopped, `moment.road`, and time themselves from `since`. A guard is
  * the fight as it stood at `moment.held`.
  */
 export function compose(
@@ -641,7 +644,7 @@ export function compose(
     x: heroX + sx,
     y: heroY + sy,
   })
-  const cast: Cast = { travel: since * SPEED, drift: frame, shadows: [heroShadow], stamps: [] }
+  const cast: Cast = { travel: (moment.road ?? since) * SPEED, drift: frame, shadows: [heroShadow], stamps: [] }
   const smoke = (sprite: Sprite, y: number): Placed => ({ sprite, x: center(sprite, 2), y, scale: 2 })
 
   if (mode === 'battle' || mode === 'guard') {
