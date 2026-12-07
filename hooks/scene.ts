@@ -83,9 +83,9 @@ export const SUN_RIM = '#ffd36b'
 export const PEAK_LIT = '#4a5d8f'
 export const PEAK_SHADE = '#3a4a78'
 export const SNOW = '#dfe8f5'
-const GRASS = '#3f8f3a'
+export const GRASS = '#3f8f3a'
 const GRASS_DARK = '#357a31'
-const GRASS_LIT = '#57a84f'
+export const GRASS_LIT = '#57a84f'
 const FLOWERS = ['#f2d94e', '#f0eef5']
 const ROAD = '#8a7350'
 const ROAD_DARK = '#7f6a49'
@@ -153,7 +153,7 @@ const LEGS_RIGHT = [
   '...........KKKKK....',
 ]
 
-const HERO_STAND = sprite('hero-stand', [...HEAD, ...TORSO, ...HEM, ...LEGS_STAND])
+export const HERO_STAND = sprite('hero-stand', [...HEAD, ...TORSO, ...HEM, ...LEGS_STAND])
 const HERO_LEFT = sprite('hero-left', [...HEAD, ...TORSO, ...HEM, ...LEGS_LEFT])
 const HERO_RIGHT = sprite('hero-right', [...HEAD, ...TORSO, ...HEM, ...LEGS_RIGHT])
 
@@ -230,7 +230,7 @@ const POSTS = [
   [-12, -4],
 ] as const
 // Slung across the back for the road, the head over the right shoulder.
-const SPEAR_BACK = sprite('spear-back', [
+export const SPEAR_BACK = sprite('spear-back', [
   '..........WW',
   '.........WWw',
   '........tWw.',
@@ -587,6 +587,9 @@ export type Moment = {
   opens?: number | undefined
   // What the tools have picked for the waves of this fight.
   picks?: readonly FoePick[] | undefined
+  // The frame the hero last stopped walking at: where the road stands
+  // (the mode's first frame, where none is given).
+  road?: number | undefined
   // How many allies stand by the hero in a fight.
   allies?: number | undefined
 }
@@ -596,7 +599,7 @@ export type Moment = {
  *
  * `frame` counts up for the whole session; `since` is the frame the mode
  * began at. Walking moves the road by `frame`; a fight and its victory hold
- * it where the walk stopped and time themselves from `since`. A guard is
+ * it where the walk stopped, `moment.road`, and time themselves from `since`. A guard is
  * the fight as it stood at `moment.held`.
  */
 export function compose(
@@ -641,7 +644,7 @@ export function compose(
     x: heroX + sx,
     y: heroY + sy,
   })
-  const cast: Cast = { travel: since * SPEED, drift: frame, shadows: [heroShadow], stamps: [] }
+  const cast: Cast = { travel: (moment.road ?? since) * SPEED, drift: frame, shadows: [heroShadow], stamps: [] }
   const smoke = (sprite: Sprite, y: number): Placed => ({ sprite, x: center(sprite, 2), y, scale: 2 })
 
   if (mode === 'battle' || mode === 'guard') {

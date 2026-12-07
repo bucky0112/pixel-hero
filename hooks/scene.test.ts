@@ -289,6 +289,22 @@ test('a boss is twice the size where the stage has room for one', async () => {
   expect(slime(WAVE * 5, WIDTH, 80)).toBe(slime(0, WIDTH, 80))
 })
 
+test('the road stays put through a guard and the fight after it', async () => {
+  // The near ground, as far from the hero as the scene goes and under the
+  // sparkles of a victory.
+  const corner = (grid: string[][]) => grid.slice(30).map(row => row.slice(0, 4))
+  // A walk that stopped at frame 100; the fight held ten ticks in, taken up
+  // thirty frames later, and won. Its clock moves; the road does not.
+  const road = corner(drawScene('walk', 100))
+  const scenes = [
+    drawScene('battle', 109, WIDTH, 100, HEIGHT, { road: 100 }),
+    drawScene('guard', 125, WIDTH, 102, HEIGHT, { road: 100, held: 110 }),
+    drawScene('battle', 141, WIDTH, 132, HEIGHT, { road: 100 }),
+    drawScene('victory', 150, WIDTH, 150, HEIGHT, { road: 100 }),
+  ]
+  for (const grid of scenes) expect(corner(grid)).toEqual(road)
+})
+
 test('on guard the hero holds a shield and the fight stands still', async () => {
   // A fight begun at frame 0 and held at its eighth tick.
   const guard = (frame: number) => drawScene('guard', frame, WIDTH, 0, HEIGHT, { held: 8 })

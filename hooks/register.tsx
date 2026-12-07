@@ -19,6 +19,7 @@ const ROLL_CALL = 4 // ticks between one count of the agents at work and the nex
 const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
 const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
 const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
+const road = atom({ plugin: 'pixel-hero', key: 'road' } as const, 0)
 const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
 const opens = atom({ plugin: 'pixel-hero', key: 'opens' } as const, 0)
 const picks = atom({ plugin: 'pixel-hero', key: 'picks' } as const, [] as FoePick[])
@@ -50,6 +51,7 @@ async function enter($: StateDollar, next: HeroMode, from?: HeroMode) {
   if (prev === next || (from !== undefined && prev !== from)) return
   const at = await read($, frame)
   const began = beginsAt(prev, next, at, await read($, since), await read($, held))
+  if (prev === 'walk') await update($, road, () => at)
   if (next === 'guard') await update($, held, () => at)
   if (startsFight(prev, next)) {
     await update($, opens, () => at)
@@ -73,6 +75,7 @@ async function pick($: StateDollar, tool: string) {
 // What the scene shows beside the mode.
 const momentOf = async ($: StateDollar): Promise<Moment> => ({
   held: await read($, held),
+  road: await read($, road),
   opens: await read($, opens),
   picks: await read($, picks),
   allies: await read($, allies),
