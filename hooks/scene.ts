@@ -70,6 +70,8 @@ export const PALETTE = {
   f: '#b4bcd6', // ghost, shaded
   G: '#4f7fd1', // shield
   g: '#35589c', // shield, shaded
+  Z: '#2f9e8f', // an ally's hat and robe
+  z: '#1f6f66', // an ally's hat and robe, shaded
 } as const
 
 // Top of the sky down to the horizon, two pixel rows each.
@@ -201,6 +203,30 @@ const SHIELD = sprite('shield', [
   '..KgggK..',
   '...KKK...',
 ])
+// An ally, a subagent at work: a small mage seen from behind, half the
+// hero's height, a pointed hat over a tuft of hair.
+const ALLY = sprite('ally', [
+  '....KK....',
+  '...KZzK...',
+  '..KZZZzK..',
+  '..KZZZzK..',
+  '.KZZZZZzK.',
+  'KZZZZZZZzK',
+  'KKKKKKKKKK',
+  '..KhHHdK..',
+  '.KZZZZZzK.',
+  '.KZZZZZzK.',
+  'KZZZZZZZzK',
+  'KZZZZZZzzK',
+  '.KKKKKKKK.',
+])
+// Where each ally stands, from the hero's top-left: left, right, then one
+// further up the road. Listed front to back.
+const POSTS = [
+  [-15, 10],
+  [24, 10],
+  [-12, -4],
+] as const
 // Slung across the back for the road, the head over the right shoulder.
 const SPEAR_BACK = sprite('spear-back', [
   '..........WW',
@@ -541,6 +567,8 @@ export type Moment = {
   opens?: number | undefined
   // What the tools have picked for the waves of this fight.
   picks?: readonly FoePick[] | undefined
+  // How many allies stand by the hero in a fight.
+  allies?: number | undefined
 }
 
 /**
@@ -633,6 +661,15 @@ export function compose(
       // The next one drops in from above the sky.
       cast.stamps.push({ sprite: pose(kind(wave + 1)), x, y: monsterY - (WAVE - t) * 5 })
     }
+
+    // The allies, the furthest first: each shifts its weight in its own time.
+    POSTS.slice(0, moment.allies ?? 0)
+      .map(([sx, sy], i) => at(ALLY, sx, sy + ((frame + i) % 2)))
+      .reverse()
+      .forEach(ally => {
+        cast.shadows.push({ cx: ally.x + ALLY.width / 2, y: ally.y + ALLY.rows.length - 1, half: 5 })
+        cast.stamps.push(ally)
+      })
 
     // The hero springs aside from a lunge and steps back after it. What
     // strikes the hero is a tool that failed, and nothing else.

@@ -3,7 +3,7 @@ import type { Register, StateDollar } from 'claude-code'
 
 import type { FoePick, HeroMode, HeroStyle } from '../types'
 import { TICK_MS, beginsAt, onStatus, onTick, startsFight } from './hero-state'
-import { foeFor, withPick } from './lineup'
+import { alliesOf, foeFor, withPick } from './lineup'
 import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
@@ -14,6 +14,7 @@ import type { Moment } from './scene'
 const PANE = 'pixel-hero'
 const TITLE = 'Hero'
 const VIEW = 'scene' // the Image's key, which a blit names
+const ROLL_CALL = 4 // ticks between one count of the agents at work and the next
 
 const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
 const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
@@ -21,6 +22,7 @@ const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
 const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
 const opens = atom({ plugin: 'pixel-hero', key: 'opens' } as const, 0)
 const picks = atom({ plugin: 'pixel-hero', key: 'picks' } as const, [] as FoePick[])
+const allies = atom({ plugin: 'pixel-hero', key: 'allies' } as const, 0)
 const hurtAt = atom({ plugin: 'pixel-hero', key: 'hurtAt' } as const, null as number | null)
 const waitingFor = atom({ plugin: 'pixel-hero', key: 'waitingFor' } as const, '')
 const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
@@ -70,6 +72,7 @@ const momentOf = async ($: StateDollar): Promise<Moment> => ({
   held: await read($, held),
   opens: await read($, opens),
   picks: await read($, picks),
+  allies: await read($, allies),
   hurtAt: (await read($, hurtAt)) ?? undefined,
 })
 
@@ -105,6 +108,10 @@ export const register: Register = on => {
         const began = await read($, since)
         await enter($, onTick(await read($, mode), now - began))
         live.frame = now
+        if (now % ROLL_CALL === 0) {
+          const present = alliesOf(await $.agent.list())
+          if (present !== (await read($, allies))) await update($, allies, () => present)
+        }
         if (live.columns === 0 || (await read($, style)) !== 'image') return
         const picture = paintScene(
           await read($, mode),

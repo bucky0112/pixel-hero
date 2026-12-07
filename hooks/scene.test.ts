@@ -239,6 +239,22 @@ test('the monster a tool picked is the one the wave brings', async () => {
   expect(has(at(WAVE * 2), 'M')).toBe(true)
 })
 
+test('allies stand by the hero in a fight, as many as there are', async () => {
+  const robes = (mode: 'walk' | 'battle' | 'guard', allies: number) =>
+    count(drawScene(mode, 8, 60, 0, HEIGHT, { allies, held: 8 }), PALETTE.Z)
+
+  expect(robes('battle', 0)).toBe(0)
+  expect(robes('battle', 1)).toBeGreaterThan(0)
+  expect(robes('battle', 2)).toBe(robes('battle', 1) * 2)
+  expect(robes('battle', 3)).toBe(robes('battle', 1) * 3)
+  expect(robes('guard', 2)).toBe(robes('battle', 2))
+  // Nobody is at work on the road.
+  expect(robes('walk', 2)).toBe(0)
+  // The hero is all there beside them, cape and all.
+  const cape = (allies: number) => count(drawScene('battle', 8, 60, 0, HEIGHT, { allies }), PALETTE.C)
+  expect(cape(3)).toBe(cape(0))
+})
+
 test('on guard the hero holds a shield and the fight stands still', async () => {
   // A fight begun at frame 0 and held at its eighth tick.
   const guard = (frame: number) => drawScene('guard', frame, WIDTH, 0, HEIGHT, { held: 8 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { foeAt, foeFor, withPick } from './lineup'
+import { alliesOf, foeAt, foeFor, withPick } from './lineup'
 
 test('the shell is a slime, reading a bat, writing a ghost', async () => {
   expect(foeFor('Bash')).toBe(0)
@@ -37,4 +37,12 @@ test('only the picks still to be drawn are kept', async () => {
   expect(picks.length).toBe(3)
   // The wave on stage, the one dropping in, and the one after.
   expect(picks.map(pick => pick.wave)).toEqual([37, 38, 39])
+})
+
+test('each subagent at work is an ally, three at most', async () => {
+  const agents = (...statuses: string[]) => statuses.map(status => ({ status }))
+
+  expect(alliesOf([])).toBe(0)
+  expect(alliesOf(agents('running', 'idle', 'running', 'completed'))).toBe(2)
+  expect(alliesOf(agents('running', 'running', 'running', 'running', 'running'))).toBe(3)
 })

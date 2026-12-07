@@ -1,4 +1,4 @@
-// Which monster each wave of a fight brings: pure, and apart from how any of
+// Who a fight brings on, monsters and allies: pure, and apart from how any of
 // them is drawn. A monster is its place in the scene's list: slime, bat, ghost.
 
 import type { FoePick } from '../types'
@@ -8,6 +8,13 @@ const WRITES = new Set(['Edit', 'Write', 'NotebookEdit'])
 // The wave on stage, the one dropping in, and the one after: all that a tool
 // can still pick or a frame still draw.
 const KEPT = 3
+
+const ALLIES = 3 // as many as the stage has room for
+
+/** How many allies stand by the hero: the agents at work, up to ALLIES. */
+export function alliesOf(agents: readonly { status: string }[]): number {
+  return Math.min(ALLIES, agents.filter(agent => agent.status === 'running').length)
+}
 
 /** The monster a tool's work is fought as, or none for a tool that picks none. */
 export function foeFor(tool: string): number | undefined {

@@ -19,6 +19,8 @@ hero celebrates and walks on.
   Claude is doing: a slime for a shell command, a bat for reading and
   searching, a ghost for writing files. Until a tool has had its say, they
   take turns. The label counts how many have fallen in this turn.
+- Each subagent at work is an ally at the hero's side, a small mage in a
+  pointed hat, up to three of them.
 - The label under a guard says what is wanted: your permission, or an answer.
 - When a tool call fails or is refused, the hero is struck and flashes red.
   Nothing else hurts the hero, so red always means something went wrong.
@@ -61,7 +63,7 @@ kilobytes four times a second, and may flicker.
 | --- | --- |
 | `hooks/register.tsx` | The hooks: the pane, the `/hero` command, the clock |
 | `hooks/hero-state.ts` | When the hero walks, fights and celebrates |
-| `hooks/lineup.ts` | Which monster a tool brings on |
+| `hooks/lineup.ts` | Which monster a tool brings on, and how many allies |
 | `hooks/scene.ts` | The sprites, the landscape, and who stands where in each frame |
 | `hooks/paint.ts` | The same scene as RGBA pixels, for `/hero image` |
 | `hooks/projector.ts` | Getting a painted frame onto the terminal |

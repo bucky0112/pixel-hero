@@ -22,6 +22,8 @@ declare module 'claude-code' {
       opens: number
       // What the tools have picked for the waves of this fight.
       picks: FoePick[]
+      // How many subagents are at work, as many as are drawn.
+      allies: number
       // The frame a tool last failed at, if one has.
       hurtAt: number | null
       // What the session waits on while on guard, as `session.state` names it.
