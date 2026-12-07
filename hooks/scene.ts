@@ -88,7 +88,7 @@ const ROAD_EDGE = '#6a5739'
 const ROAD_LINE = '#d9c9a0'
 const FLASH = '#ffffff'
 export const HURT = '#ff8f8f' // the hero, struck
-const STRUCK = 2 // ticks the hero stays red
+const STRUCK = 4 // ticks the hero stays red: a second, long enough to catch
 
 type Letter = keyof typeof PALETTE
 export type Sprite = { name: string; rows: readonly string[]; width: number }

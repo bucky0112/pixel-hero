@@ -168,8 +168,8 @@ test('the hero is struck when a tool fails, and never otherwise', async () => {
   const struck = (frame: number) => count(drawScene('battle', frame, WIDTH, 0, HEIGHT, { hurtAt: 5 }), HURT)
   expect(struck(4)).toBe(0)
   expect(struck(5)).toBeGreaterThan(0)
-  expect(struck(6)).toBeGreaterThan(0)
-  expect(struck(7)).toBe(0)
+  expect(struck(8)).toBeGreaterThan(0)
+  expect(struck(9)).toBe(0)
   // On the road there is nothing to be struck by.
   expect(count(drawScene('walk', 5, WIDTH, 0, HEIGHT, { hurtAt: 5 }), HURT)).toBe(0)
 })
