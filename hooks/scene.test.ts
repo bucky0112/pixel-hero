@@ -184,6 +184,22 @@ test('a held fight stands at the start of its beat, or at the next monster', asy
   expect(killsAt(holdAt(19))).toBe(killsAt(19))
 })
 
+test('the monster met before a question is the one fought after it', async () => {
+  const has = (grid: string[][], letter: 'M' | 'U' | 'F') => count(grid, PALETTE[letter]) > 0
+  // A fight that opened on the bat at frame 100, held ten ticks in and taken
+  // up thirty frames later: its clock has moved, its monster has not.
+  const scenes = [
+    drawScene('battle', 109, WIDTH, 100, HEIGHT, { opens: 1 }),
+    drawScene('guard', 125, WIDTH, 102, HEIGHT, { opens: 1, held: 110 }),
+    drawScene('battle', 141, WIDTH, 132, HEIGHT, { opens: 1 }),
+  ]
+  for (const grid of scenes) {
+    expect(has(grid, 'U')).toBe(true)
+    expect(has(grid, 'M')).toBe(false)
+    expect(has(grid, 'F')).toBe(false)
+  }
+})
+
 test('on guard the hero holds a shield and the fight stands still', async () => {
   // A fight begun at frame 0 and held at its eighth tick.
   const guard = (frame: number) => drawScene('guard', frame, WIDTH, 0, HEIGHT, { held: 8 })

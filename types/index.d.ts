@@ -14,6 +14,8 @@ declare module 'claude-code' {
       since: number
       // The frame the last guard began at.
       held: number
+      // Which monster the fight opened on: the frame it began at.
+      opens: number
       // The frame a tool last failed at, if one has.
       hurtAt: number | null
       // What the session waits on while on guard, as `session.state` names it.

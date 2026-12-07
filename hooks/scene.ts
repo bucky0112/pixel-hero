@@ -527,8 +527,13 @@ export type Cast = {
 }
 
 // What a frame shows beside the mode: `held` is the frame a guard began at,
-// `hurtAt` the frame a tool last failed at.
-export type Moment = { held?: number | undefined; hurtAt?: number | undefined }
+// `hurtAt` the frame a tool last failed at, `opens` which monster the fight
+// opened on (the fight's first frame, where none is given).
+export type Moment = {
+  held?: number | undefined
+  hurtAt?: number | undefined
+  opens?: number | undefined
+}
 
 /**
  * The cast of one frame.
@@ -593,7 +598,7 @@ export function compose(
     const round = Math.floor(t / BEAT)
     const isFighting = t <= FELLED
     // Each fight opens on a different monster, and each wave brings the next.
-    const kind = (n: number) => MONSTERS[(since + n) % MONSTERS.length] ?? SLIME_KIND
+    const kind = (n: number) => MONSTERS[((moment.opens ?? since) + n) % MONSTERS.length] ?? SLIME_KIND
     const pose = (one: Monster) => one.frames[frame % one.frames.length] ?? SLIME
     const x = center(SLIME)
     let health = HITS

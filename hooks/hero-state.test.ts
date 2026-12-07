@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { VICTORY_TICKS, beginsAt, onStatus, onTick } from './hero-state'
+import { VICTORY_TICKS, beginsAt, onStatus, onTick, startsFight } from './hero-state'
 
 test('work starts a fight and waiting on the person a guard, from any mode', async () => {
   for (const prev of ['walk', 'battle', 'guard', 'victory'] as const) {
@@ -38,4 +38,14 @@ test('any other change of mode starts its clock at the frame it happens', async 
   expect(beginsAt('walk', 'guard', 50, 3, 0)).toBe(50)
   expect(beginsAt('guard', 'victory', 50, 3, 20)).toBe(50)
   expect(beginsAt('victory', 'battle', 50, 3, 0)).toBe(50)
+})
+
+test('a fight is new unless it is one held and taken up again', async () => {
+  expect(startsFight('walk', 'battle')).toBe(true)
+  expect(startsFight('victory', 'battle')).toBe(true)
+  expect(startsFight('walk', 'guard')).toBe(true)
+  expect(startsFight('battle', 'guard')).toBe(false)
+  expect(startsFight('guard', 'battle')).toBe(false)
+  expect(startsFight('battle', 'victory')).toBe(false)
+  expect(startsFight('victory', 'walk')).toBe(false)
 })

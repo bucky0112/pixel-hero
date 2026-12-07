@@ -29,6 +29,14 @@ export function beginsAt(prev: HeroMode, next: HeroMode, frame: number, since: n
   return frame
 }
 
+// Whether `next`, following `prev`, is a fight from its start: any fight or
+// guard but the two halves of a held one.
+export function startsFight(prev: HeroMode, next: HeroMode): boolean {
+  const isFight = (mode: HeroMode) => mode === 'battle' || mode === 'guard'
+
+  return isFight(next) && !isFight(prev)
+}
+
 // `ticksIn`: ticks since the current mode began.
 export function onTick(mode: HeroMode, ticksIn: number): HeroMode {
   return mode === 'victory' && ticksIn >= VICTORY_TICKS ? 'walk' : mode

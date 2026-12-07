@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, StateDollar } from 'claude-code'
 
 import type { HeroMode, HeroStyle } from '../types'
-import { TICK_MS, beginsAt, onStatus, onTick } from './hero-state'
+import { TICK_MS, beginsAt, onStatus, onTick, startsFight } from './hero-state'
 import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
@@ -18,6 +18,7 @@ const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as Hero
 const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
 const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
 const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
+const opens = atom({ plugin: 'pixel-hero', key: 'opens' } as const, 0)
 const hurtAt = atom({ plugin: 'pixel-hero', key: 'hurtAt' } as const, null as number | null)
 const waitingFor = atom({ plugin: 'pixel-hero', key: 'waitingFor' } as const, '')
 const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
@@ -43,6 +44,7 @@ async function enter($: StateDollar, next: HeroMode) {
   const at = await read($, frame)
   const began = beginsAt(prev, next, at, await read($, since), await read($, held))
   if (next === 'guard') await update($, held, () => at)
+  if (startsFight(prev, next)) await update($, opens, () => at)
   await update($, since, () => began)
   await update($, mode, () => next)
 }
@@ -50,6 +52,7 @@ async function enter($: StateDollar, next: HeroMode) {
 // What the scene shows beside the mode.
 const momentOf = async ($: StateDollar): Promise<Moment> => ({
   held: await read($, held),
+  opens: await read($, opens),
   hurtAt: (await read($, hurtAt)) ?? undefined,
 })
 
