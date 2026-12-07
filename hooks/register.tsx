@@ -1,24 +1,28 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, StateDollar } from 'claude-code'
 
-import type { HeroMode, HeroStyle } from '../types'
+import type { FoePick, HeroMode, HeroStyle } from '../types'
 import { TICK_MS, beginsAt, onStatus, onTick, startsFight } from './hero-state'
+import { alliesOf, foeFor, withPick } from './lineup'
 import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
 import type { ProjectorStats } from './projector'
-import { drawScene, fit, killsAt, toRuns } from './scene'
+import { drawScene, fit, isBossAt, killsAt, nextWave, toRuns } from './scene'
 import type { Moment } from './scene'
 
 const PANE = 'pixel-hero'
 const TITLE = 'Hero'
 const VIEW = 'scene' // the Image's key, which a blit names
+const ROLL_CALL = 4 // ticks between one count of the agents at work and the next
 
 const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
 const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
 const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
 const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
 const opens = atom({ plugin: 'pixel-hero', key: 'opens' } as const, 0)
+const picks = atom({ plugin: 'pixel-hero', key: 'picks' } as const, [] as FoePick[])
+const allies = atom({ plugin: 'pixel-hero', key: 'allies' } as const, 0)
 const hurtAt = atom({ plugin: 'pixel-hero', key: 'hurtAt' } as const, null as number | null)
 const waitingFor = atom({ plugin: 'pixel-hero', key: 'waitingFor' } as const, '')
 const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
@@ -37,22 +41,41 @@ const toSource = (picture: Picture) => ({
   height: picture.height,
 })
 
-// Switches mode, noting the frame its clock starts from.
-async function enter($: StateDollar, next: HeroMode) {
+// Switches mode, noting the frame its clock starts from. `from` is the mode
+// the switch was decided on: where the mode has moved on since, it is dropped,
+// so the clock ending a victory cannot walk the hero out of a turn that began
+// in the same instant.
+async function enter($: StateDollar, next: HeroMode, from?: HeroMode) {
   const prev = await read($, mode)
-  if (prev === next) return
+  if (prev === next || (from !== undefined && prev !== from)) return
   const at = await read($, frame)
   const began = beginsAt(prev, next, at, await read($, since), await read($, held))
   if (next === 'guard') await update($, held, () => at)
-  if (startsFight(prev, next)) await update($, opens, () => at)
+  if (startsFight(prev, next)) {
+    await update($, opens, () => at)
+    await update($, picks, () => [])
+  }
   await update($, since, () => began)
   await update($, mode, () => next)
+}
+
+// Has `tool` pick the next monster of the fight under way, if it picks one.
+async function pick($: StateDollar, tool: string) {
+  const kind = foeFor(tool)
+  const now = await read($, mode)
+  if (kind === undefined || (now !== 'battle' && now !== 'guard')) return
+  // A guard's fight stands at the tick it was held on.
+  const at = now === 'guard' ? await read($, held) : await read($, frame)
+  const wave = nextWave(at - (await read($, since)))
+  await update($, picks, was => withPick(was, wave, kind))
 }
 
 // What the scene shows beside the mode.
 const momentOf = async ($: StateDollar): Promise<Moment> => ({
   held: await read($, held),
   opens: await read($, opens),
+  picks: await read($, picks),
+  allies: await read($, allies),
   hurtAt: (await read($, hurtAt)) ?? undefined,
 })
 
@@ -63,6 +86,7 @@ const LABEL: Record<HeroMode, string> = {
   victory: '★ Victory!',
 }
 const ASKING = '⚑ Needs your permission'
+const BOSS = '⚔ Boss fight!'
 const COLOR: Partial<Record<HeroMode, string>> = { guard: '#6cc0ff', victory: '#e0b03a' }
 
 export const register: Register = on => {
@@ -86,8 +110,13 @@ export const register: Register = on => {
       void (async () => {
         const now = await update($, frame, n => n + 1)
         const began = await read($, since)
-        await enter($, onTick(await read($, mode), now - began))
+        const was = await read($, mode)
+        await enter($, onTick(was, now - began), was)
         live.frame = now
+        if (now % ROLL_CALL === 0) {
+          const present = alliesOf(await $.agent.list())
+          if (present !== (await read($, allies))) await update($, allies, () => present)
+        }
         if (live.columns === 0 || (await read($, style)) !== 'image') return
         const picture = paintScene(
           await read($, mode),
@@ -143,10 +172,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Watches every tool call and changes none: one that fails, or is refused,
-  // strikes the hero. Should the watching itself fail, the call's own answer
-  // still goes on.
+  // Watches every tool call and changes none. The tool picks the monster of
+  // the next wave, and a call that fails, or is refused, strikes the hero.
+  // Should the watching itself fail, the call's own answer still goes on.
   on('tool.call', async ($, e, next) => {
+    await pick($, e.tool)
     const ran = await next(e)
     if (ran.deny !== undefined || ran.isError === true) {
       const at = await read($, frame)
@@ -162,10 +192,16 @@ export const register: Register = on => {
     const now = await read($, mode)
     const began = await read($, since)
     const moment = await momentOf($)
-    const words = now === 'guard' && (await read($, waitingFor)) === 'permission prompt' ? ASKING : LABEL[now]
+    const fought = (await read($, frame)) - began
+    const words =
+      now === 'guard' && (await read($, waitingFor)) === 'permission prompt'
+        ? ASKING
+        : now === 'battle' && isBossAt(fought)
+          ? BOSS
+          : LABEL[now]
     const { width, height } = fit(e.props.bodyColumns, e.props.scroll.bodyRows, e.props.placement)
     // A long fight counts the monsters felled so far.
-    const felled = now === 'battle' ? killsAt((await read($, frame)) - began) : 0
+    const felled = now === 'battle' ? killsAt(fought) : 0
     const label = (
       <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={COLOR[now]}>
         {felled > 0 ? `${words} ${felled} felled` : words}

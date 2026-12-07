@@ -1,7 +1,8 @@
 // Pure drawing: sprites and scenes as color grids, then grids as text runs.
 // Nothing here touches `$`, so it is tested on its own.
 
-import type { HeroMode } from '../types'
+import type { FoePick, HeroMode } from '../types'
+import { foeAt } from './lineup'
 
 export const WIDTH = 40 // default width in pixels, one per text column
 export const HEIGHT = 44 // pixels; two pixel rows make one text row
@@ -69,6 +70,10 @@ export const PALETTE = {
   f: '#b4bcd6', // ghost, shaded
   G: '#4f7fd1', // shield
   g: '#35589c', // shield, shaded
+  Z: '#2f9e8f', // an ally's hat and robe
+  z: '#1f6f66', // an ally's hat and robe, shaded
+  Q: '#ffd447', // a boss's crown
+  q: '#c9962b', // a boss's crown, shaded
 } as const
 
 // Top of the sky down to the horizon, two pixel rows each.
@@ -200,6 +205,30 @@ const SHIELD = sprite('shield', [
   '..KgggK..',
   '...KKK...',
 ])
+// An ally, a subagent at work: a small mage seen from behind, half the
+// hero's height, a pointed hat over a tuft of hair.
+const ALLY = sprite('ally', [
+  '....KK....',
+  '...KZzK...',
+  '..KZZZzK..',
+  '..KZZZzK..',
+  '.KZZZZZzK.',
+  'KZZZZZZZzK',
+  'KKKKKKKKKK',
+  '..KhHHdK..',
+  '.KZZZZZzK.',
+  '.KZZZZZzK.',
+  'KZZZZZZZzK',
+  'KZZZZZZzzK',
+  '.KKKKKKKK.',
+])
+// Where each ally stands, from the hero's top-left: left, right, then one
+// further up the road. Listed front to back.
+const POSTS = [
+  [-15, 10],
+  [24, 10],
+  [-12, -4],
+] as const
 // Slung across the back for the road, the head over the right shoulder.
 const SPEAR_BACK = sprite('spear-back', [
   '..........WW',
@@ -292,14 +321,24 @@ const GHOST = sprite('ghost', [
   '........................',
 ])
 
-// Who the hero meets, one after another. `shade`: half its shadow's width.
-type Monster = { frames: readonly Sprite[]; isBobbing: boolean; shade: number }
-const SLIME_KIND: Monster = { frames: [SLIME], isBobbing: true, shade: 11 }
+// Who the hero meets, one after another. `shade`: half its shadow's width;
+// `brow`: the row its head tops at, where a crown sits.
+type Monster = { frames: readonly Sprite[]; isBobbing: boolean; shade: number; brow: number }
+const SLIME_KIND: Monster = { frames: [SLIME], isBobbing: true, shade: 11, brow: 0 }
 const MONSTERS: readonly Monster[] = [
   SLIME_KIND,
-  { frames: [BAT_UP, BAT_DOWN], isBobbing: false, shade: 7 },
-  { frames: [GHOST], isBobbing: true, shade: 8 },
+  { frames: [BAT_UP, BAT_DOWN], isBobbing: false, shade: 7, brow: 3 },
+  { frames: [GHOST], isBobbing: true, shade: 8, brow: 0 },
 ]
+const TALL = SLIME.rows.length // every monster's height
+
+// What a boss wears.
+const CROWN = sprite('crown', ['Q..Q..Q', 'QqQQQqQ', 'QQQrQQQ', 'KKKKKKK'])
+// A long fight: the monsters after this many are bosses.
+const BOSS_AFTER = 5
+// The least stage a boss is drawn at twice the size on: narrower, its sides
+// are cut; shorter, its crown is as it rears back from a strike.
+const GIANT_ROOM = { width: 56, height: 76 }
 
 // The monster's health, drawn in the corner: `left` of three pips still red.
 const HITS = 3
@@ -327,6 +366,19 @@ const BURSTS = [
 /** How many monsters have fallen `tick` ticks into a fight. */
 export function killsAt(tick: number): number {
   return Math.floor(tick / WAVE) + (tick % WAVE > FELLED ? 1 : 0)
+}
+
+/**
+ * Whether a boss is on stage `tick` ticks into a fight: from the tick the
+ * first one starts to drop in.
+ */
+export function isBossAt(tick: number): boolean {
+  return nextWave(tick) > BOSS_AFTER
+}
+
+/** The first wave whose monster is not on stage `tick` ticks into a fight. */
+export function nextWave(tick: number): number {
+  return Math.floor(tick / WAVE) + (tick % WAVE >= ENTERS ? 2 : 1)
 }
 
 /**
@@ -533,6 +585,10 @@ export type Moment = {
   held?: number | undefined
   hurtAt?: number | undefined
   opens?: number | undefined
+  // What the tools have picked for the waves of this fight.
+  picks?: readonly FoePick[] | undefined
+  // How many allies stand by the hero in a fight.
+  allies?: number | undefined
 }
 
 /**
@@ -598,32 +654,63 @@ export function compose(
     const round = Math.floor(t / BEAT)
     const isFighting = t <= FELLED
     // Each fight opens on a different monster, and each wave brings the next.
-    const kind = (n: number) => MONSTERS[((moment.opens ?? since) + n) % MONSTERS.length] ?? SLIME_KIND
+    const kind = (n: number) =>
+      MONSTERS[foeAt(moment.picks ?? [], n, moment.opens ?? since) % MONSTERS.length] ?? SLIME_KIND
     const pose = (one: Monster) => one.frames[frame % one.frames.length] ?? SLIME
-    const x = center(SLIME)
     let health = HITS
+    // A boss wears a crown, and is twice the size where the stage has room.
+    const isBoss = (n: number) => n >= BOSS_AFTER
+    const isRoomy = width >= GIANT_ROOM.width && height >= GIANT_ROOM.height
+    const sizeOf = (n: number) => (isBoss(n) && isRoomy ? 2 : 1)
+    // A giant stands nearer: its feet lower on the road, its head a little
+    // higher, the crown still under the top edge.
+    const topOf = (size: number) => monsterY - (size - 1) * 4
+    // Puts the monster of wave `n` on stage, `dy` off its place.
+    const enter = (n: number, dy: number, tint?: string) => {
+      const monster = kind(n)
+      const size = sizeOf(n)
+      const x = center(SLIME, size)
+      const y = topOf(size) + dy
+      cast.stamps.push({ sprite: pose(monster), x, y, scale: size, tint })
+      if (isBoss(n)) {
+        cast.stamps.push({ sprite: CROWN, x: center(CROWN, size), y: y + (monster.brow - 3) * size, scale: size })
+      }
+
+      return { x, y, size }
+    }
 
     if (isFighting) {
       const monster = kind(wave)
+      const size = sizeOf(wave)
+      const top = topOf(size)
       // Knocked back by a strike, rearing up, lunging as far as the hero's
       // head, settling.
-      const lunge = Math.max(4, heroY - monsterY - 13)
+      const lunge = Math.max(4, heroY + 3 - TALL * size - top)
       const moves: Record<number, number> = { 3: -2, 5: -2, 6: lunge, 7: 2 }
-      const y = monsterY + (moves[beat] ?? (monster.isBobbing ? frame % 2 : 0))
       health = HITS - round - (beat >= 2 ? 1 : 0)
-      cast.shadows.push({ cx: middle, y: monsterY + 15, half: monster.shade })
+      cast.shadows.push({ cx: middle, y: top + TALL * size - 1, half: monster.shade * size })
       const isStruck = beat === 2 || beat === 3
-      cast.stamps.push({ sprite: pose(monster), x, y, tint: isStruck ? FLASH : undefined })
+      const dy = moves[beat] ?? (monster.isBobbing ? frame % 2 : 0)
+      const { x, y } = enter(wave, dy, isStruck ? FLASH : undefined)
       // Two quick thrusts, a burst where each lands.
       const [bx, by] = BURSTS[(round + beat) % BURSTS.length] ?? BURSTS[0]
-      if (isStruck) cast.stamps.push({ sprite: STAR, x: x + bx, y: y + by })
+      if (isStruck) cast.stamps.push({ sprite: STAR, x: x + bx * size, y: y + by * size, scale: size })
     } else if (t < ENTERS) {
       health = 0
       cast.stamps.push(t === FELLED + 1 ? smoke(PUFF, monsterY + 2) : smoke(WISPS, monsterY))
     } else {
       // The next one drops in from above the sky.
-      cast.stamps.push({ sprite: pose(kind(wave + 1)), x, y: monsterY - (WAVE - t) * 5 })
+      enter(wave + 1, -(WAVE - t) * 5 * sizeOf(wave + 1))
     }
+
+    // The allies, the furthest first: each shifts its weight in its own time.
+    POSTS.slice(0, moment.allies ?? 0)
+      .map(([sx, sy], i) => at(ALLY, sx, sy + ((frame + i) % 2)))
+      .reverse()
+      .forEach(ally => {
+        cast.shadows.push({ cx: ally.x + ALLY.width / 2, y: ally.y + ALLY.rows.length - 1, half: 5 })
+        cast.stamps.push(ally)
+      })
 
     // The hero springs aside from a lunge and steps back after it. What
     // strikes the hero is a tool that failed, and nothing else.

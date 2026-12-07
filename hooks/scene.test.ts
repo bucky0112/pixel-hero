@@ -1,6 +1,20 @@
 import { expect, test } from 'claude-code/testing'
 
-import { HEIGHT, HURT, PALETTE, WAVE, WIDTH, drawScene, fit, holdAt, killsAt, sprite, toRuns } from './scene'
+import {
+  HEIGHT,
+  HURT,
+  PALETTE,
+  WAVE,
+  WIDTH,
+  drawScene,
+  fit,
+  holdAt,
+  isBossAt,
+  killsAt,
+  nextWave,
+  sprite,
+  toRuns,
+} from './scene'
 
 test('a sprite with uneven rows fails, naming the row', async () => {
   expect(() => sprite('bad', ['KK', 'K'])).toThrow(/bad.*row 1/)
@@ -198,6 +212,81 @@ test('the monster met before a question is the one fought after it', async () =>
     expect(has(grid, 'U')).toBe(true)
     expect(has(grid, 'M')).toBe(false)
   }
+})
+
+test('a tool picks the next monster not yet on stage', async () => {
+  expect(nextWave(0)).toBe(1)
+  expect(nextWave(20)).toBe(1)
+  // The second monster is already dropping in: the pick is for the third.
+  expect(nextWave(21)).toBe(2)
+  expect(nextWave(WAVE + 3)).toBe(2)
+})
+
+test('the monster a tool picked is the one the wave brings', async () => {
+  const has = (grid: string[][], letter: 'M' | 'U') => count(grid, PALETTE[letter]) > 0
+  // Opening on the slime, the second wave would bring the bat: an edit made
+  // it a ghost, and a shell command the wave after a slime again.
+  const picks = [
+    { wave: 1, kind: 2 },
+    { wave: 2, kind: 0 },
+  ]
+  const at = (tick: number) => drawScene('battle', tick, WIDTH, 0, HEIGHT, { opens: 0, picks })
+
+  expect(has(at(0), 'M')).toBe(true)
+  expect(has(at(WAVE), 'M') || has(at(WAVE), 'U')).toBe(false)
+  expect(has(drawScene('battle', WAVE, WIDTH, 0, HEIGHT, { opens: 0 }), 'U')).toBe(true)
+  // Dropping in at the end of the second wave, and there through the third.
+  expect(has(at(WAVE * 2 - 1), 'M')).toBe(true)
+  expect(has(at(WAVE * 2), 'M')).toBe(true)
+})
+
+test('allies stand by the hero in a fight, as many as there are', async () => {
+  const robes = (mode: 'walk' | 'battle' | 'guard', allies: number) =>
+    count(drawScene(mode, 8, 60, 0, HEIGHT, { allies, held: 8 }), PALETTE.Z)
+
+  expect(robes('battle', 0)).toBe(0)
+  expect(robes('battle', 1)).toBeGreaterThan(0)
+  expect(robes('battle', 2)).toBe(robes('battle', 1) * 2)
+  expect(robes('battle', 3)).toBe(robes('battle', 1) * 3)
+  expect(robes('guard', 2)).toBe(robes('battle', 2))
+  // Nobody is at work on the road.
+  expect(robes('walk', 2)).toBe(0)
+  // The hero is all there beside them, cape and all.
+  const cape = (allies: number) => count(drawScene('battle', 8, 60, 0, HEIGHT, { allies }), PALETTE.C)
+  expect(cape(3)).toBe(cape(0))
+})
+
+test('after five monsters the ones that come are bosses, crowned', async () => {
+  expect(isBossAt(WAVE * 5 - 4)).toBe(false)
+  // From the tick the first boss starts to drop in: the crown is on stage.
+  expect(isBossAt(WAVE * 5 - 3)).toBe(true)
+  expect(isBossAt(WAVE * 5)).toBe(true)
+  expect(isBossAt(WAVE * 9 + 3)).toBe(true)
+
+  const crown = (tick: number) => count(drawScene('battle', tick), PALETTE.Q)
+  expect(crown(0)).toBe(0)
+  expect(crown(WAVE * 4)).toBe(0)
+  expect(crown(WAVE * 5)).toBeGreaterThan(0)
+  // The first boss is crowned as it drops in, where the sky is tall enough
+  // to see it come.
+  expect(count(drawScene('battle', WAVE * 5 - 1, WIDTH, 0, 80), PALETTE.Q)).toBeGreaterThan(0)
+})
+
+test('a boss is twice the size where the stage has room for one', async () => {
+  // Slimes throughout, so the same sprite is counted.
+  const picks = [{ wave: 0, kind: 0 }]
+  const slime = (tick: number, width: number, height: number) =>
+    count(drawScene('battle', tick, width, 0, height, { picks }), PALETTE.M)
+
+  expect(slime(WAVE * 5, 80, 80)).toBe(slime(0, 80, 80) * 4)
+  // On the least stage that takes a giant, the crown is whole even as the
+  // boss rears back from a strike.
+  const crown = (tick: number) => count(drawScene('battle', tick, 56, 0, 76, { picks }), PALETTE.Q)
+  expect(crown(WAVE * 5 + 3)).toBe(crown(WAVE * 5))
+  // Too narrow, or too short: a boss by its crown alone.
+  expect(slime(WAVE * 5, WIDTH, HEIGHT)).toBe(slime(0, WIDTH, HEIGHT))
+  expect(slime(WAVE * 5, 80, HEIGHT)).toBe(slime(0, 80, HEIGHT))
+  expect(slime(WAVE * 5, WIDTH, 80)).toBe(slime(0, WIDTH, 80))
 })
 
 test('on guard the hero holds a shield and the fight stands still', async () => {
