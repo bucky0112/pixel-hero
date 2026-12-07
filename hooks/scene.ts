@@ -83,9 +83,9 @@ export const SUN_RIM = '#ffd36b'
 export const PEAK_LIT = '#4a5d8f'
 export const PEAK_SHADE = '#3a4a78'
 export const SNOW = '#dfe8f5'
-const GRASS = '#3f8f3a'
+export const GRASS = '#3f8f3a'
 const GRASS_DARK = '#357a31'
-const GRASS_LIT = '#57a84f'
+export const GRASS_LIT = '#57a84f'
 const FLOWERS = ['#f2d94e', '#f0eef5']
 const ROAD = '#8a7350'
 const ROAD_DARK = '#7f6a49'
@@ -153,7 +153,7 @@ const LEGS_RIGHT = [
   '...........KKKKK....',
 ]
 
-const HERO_STAND = sprite('hero-stand', [...HEAD, ...TORSO, ...HEM, ...LEGS_STAND])
+export const HERO_STAND = sprite('hero-stand', [...HEAD, ...TORSO, ...HEM, ...LEGS_STAND])
 const HERO_LEFT = sprite('hero-left', [...HEAD, ...TORSO, ...HEM, ...LEGS_LEFT])
 const HERO_RIGHT = sprite('hero-right', [...HEAD, ...TORSO, ...HEM, ...LEGS_RIGHT])
 
@@ -230,7 +230,7 @@ const POSTS = [
   [-12, -4],
 ] as const
 // Slung across the back for the road, the head over the right shoulder.
-const SPEAR_BACK = sprite('spear-back', [
+export const SPEAR_BACK = sprite('spear-back', [
   '..........WW',
   '.........WWw',
   '........tWw.',

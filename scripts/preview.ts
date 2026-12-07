@@ -1,6 +1,7 @@
 // Draws the README's pictures from the mod's own scenes, so they cannot drift
 // from what the pane shows: `bun scripts/preview.ts` writes docs/preview.gif
-// (a turn, cut short) and docs/states.png (one still of each state).
+// (a turn, cut short), docs/states.png (one still of each state) and the
+// plugin's icon, .claude-plugin/icon.png.
 //
 // The pictures are the blocks drawing, a square per pixel, as the pane is by
 // default. Nothing here is loaded by the mod.
@@ -9,11 +10,23 @@ import { writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 
 import { TICK_MS, beginsAt } from '../hooks/hero-state'
-import { WAVE, drawScene } from '../hooks/scene'
-import type { Grid, Moment } from '../hooks/scene'
+import {
+  GRASS,
+  GRASS_LIT,
+  HERO_STAND,
+  PALETTE,
+  SKY,
+  SPEAR_BACK,
+  SUN,
+  SUN_RIM,
+  WAVE,
+  drawScene,
+} from '../hooks/scene'
+import type { Grid, Moment, Sprite } from '../hooks/scene'
 import type { HeroMode } from '../types'
 
 const DOCS = new URL('../docs/', import.meta.url)
+const ICON = new URL('../.claude-plugin/icon.png', import.meta.url)
 const WIDTH = 60 // the stage, in scene pixels: room for a boss at twice the size
 const HEIGHT = 80
 const ZOOM = 5 // image pixels per scene pixel
@@ -80,6 +93,38 @@ const STILLS: Shot[] = [
   { mode: 'battle', frame: WAVE * 5 + 8, since: 0, moment: { picks: [{ wave: 0, kind: 2 }], allies: 3 } },
   { mode: 'victory', frame: 4, since: 0, moment: {} },
 ]
+
+// --- The icon: the hero alone, under the scene's sky, on a strip of grass. ---
+
+const ICON_SIDE = 28 // scene pixels
+const ICON_ZOOM = 19 // 532 image pixels a side: a plugin's icon is 512 at least
+
+function icon(): Grid {
+  const ground = 21
+  const sun = { x: 22.5, y: 5.5 }
+  const grid: Grid = Array.from({ length: ICON_SIDE }, (_, y) =>
+    Array.from({ length: ICON_SIDE }, (_, x) => {
+      if (y >= ground) return y === ground ? GRASS_LIT : GRASS
+      const far = Math.hypot(x - sun.x, y - sun.y)
+      if (far < 3.6) return far < 2.6 ? SUN : SUN_RIM
+
+      // Three rows to a band of sky, the last band down to the grass.
+      return SKY[Math.min(SKY.length - 1, Math.floor(y / 3))] ?? SUN
+    }),
+  )
+  const stamp = (sprite: Sprite, left: number, top: number) =>
+    sprite.rows.forEach((row, y) =>
+      [...row].forEach((letter, x) => {
+        const line = grid[top + y]
+        if (letter !== '.' && line) line[left + x] = PALETTE[letter as keyof typeof PALETTE]
+      }),
+    )
+  // The spear across the back, where the walk carries it.
+  stamp(HERO_STAND, 4, 3)
+  stamp(SPEAR_BACK, 9, 12)
+
+  return grid
+}
 
 // --- Colors: every picture is flat color, few enough to index exactly. ---
 
@@ -179,20 +224,21 @@ function gif(grids: readonly Grid[], delayMs: number): Uint8Array {
   return Uint8Array.from(bytes)
 }
 
-// --- PNG: the stills side by side, a gap between them. ---
+// --- PNG: grids of one size side by side, a gap between them. ---
 
-function png(grids: readonly Grid[]): Uint8Array {
+function png(grids: readonly Grid[], zoom: number): Uint8Array {
   const GAP = 2 // scene pixels
-  const width = (grids.length * WIDTH + (grids.length - 1) * GAP) * ZOOM
-  const height = HEIGHT * ZOOM
+  const wide = grids[0]?.[0]?.length ?? 0
+  const width = (grids.length * wide + (grids.length - 1) * GAP) * zoom
+  const height = (grids[0]?.length ?? 0) * zoom
   const raw = new Uint8Array((width * 4 + 1) * height) // transparent where nothing is drawn
   grids.forEach((grid, n) => {
-    const left = n * (WIDTH + GAP) * ZOOM
+    const left = n * (wide + GAP) * zoom
     for (let y = 0; y < height; y++) {
-      const row = grid[Math.floor(y / ZOOM)] ?? []
-      for (let x = 0; x < WIDTH * ZOOM; x++) {
+      const row = grid[Math.floor(y / zoom)] ?? []
+      for (let x = 0; x < wide * zoom; x++) {
         const at = y * (width * 4 + 1) + 1 + (left + x) * 4
-        raw.set([...rgb(row[Math.floor(x / ZOOM)] ?? '#000000'), 255], at)
+        raw.set([...rgb(row[Math.floor(x / zoom)] ?? '#000000'), 255], at)
       }
     }
   })
@@ -233,5 +279,6 @@ function png(grids: readonly Grid[]): Uint8Array {
 
 const frames = story().map(draw)
 writeFileSync(new URL('preview.gif', DOCS), gif(frames, TICK_MS))
-writeFileSync(new URL('states.png', DOCS), png(STILLS.map(draw)))
-console.log(`docs/preview.gif: ${frames.length} frames; docs/states.png: ${STILLS.length} stills`)
+writeFileSync(new URL('states.png', DOCS), png(STILLS.map(draw), ZOOM))
+writeFileSync(ICON, png([icon()], ICON_ZOOM))
+console.log(`docs/preview.gif: ${frames.length} frames; docs/states.png: ${STILLS.length} stills; the icon`)

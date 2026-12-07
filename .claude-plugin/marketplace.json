@@ -1,5 +1,6 @@
 {
   "name": "pixel-hero",
+  "description": "pixel-hero, a Claude Code mod: a pixel-art hero in a pane who fights while Claude works",
   "owner": { "name": "bucky0112" },
   "plugins": [{ "name": "pixel-hero", "source": "./" }]
 }
