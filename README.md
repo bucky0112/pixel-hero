@@ -4,7 +4,7 @@ A Claude Code mod. A small pixel-art hero walks down a road in a side pane.
 While Claude is working, the hero fights monsters; when the turn ends, the
 hero celebrates and walks on.
 
-![Walk, battle and victory frames](docs/preview.png)
+![A turn in the pane: a walk, a fight, a question, a boss, a win](docs/preview.gif)
 
 ## What it does
 
@@ -14,6 +14,11 @@ hero celebrates and walks on.
 | working | A fight: the hero thrusts, the monster lunges back, the hero springs aside |
 | waiting on you | A guard: the hero raises a shield and the fight stands still until you answer |
 | done with the turn | A short victory, then walking again |
+
+![Walking, a fight with two allies, a guard, a boss, a victory](docs/states.png)
+
+Left to right: walking, a fight with two subagents at work, a guard, a boss
+late in a long turn, a victory.
 
 - Three hits fell a monster, and the next drops in. Which one depends on what
   Claude is doing: a slime for a shell command, a bat for reading and
@@ -32,7 +37,7 @@ hero celebrates and walks on.
 
 ## Install
 
-Once the repository is public, at the prompt of a Claude Code session:
+At the prompt of a Claude Code session:
 
 ```
 /plugin install pixel-hero --marketplace bucky0112/pixel-hero
@@ -79,6 +84,15 @@ strings.
 ```
 claude plugin validate .
 claude plugin test .
+```
+
+The pictures on this page are drawn by the mod's own scenes. After a change
+to how anything looks, draw them again (needs [Bun](https://bun.sh); the
+second line, optional, makes the animation a third of the size):
+
+```
+bun scripts/preview.ts
+gifsicle -O3 docs/preview.gif -o docs/preview.gif
 ```
 
 ## License
