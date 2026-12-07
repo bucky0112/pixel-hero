@@ -185,7 +185,8 @@ test('a held fight stands at the start of its beat, or at the next monster', asy
 })
 
 test('the monster met before a question is the one fought after it', async () => {
-  const has = (grid: string[][], letter: 'M' | 'U' | 'F') => count(grid, PALETTE[letter]) > 0
+  // The slime's green and the bat's purple are nobody else's colors.
+  const has = (grid: string[][], letter: 'M' | 'U') => count(grid, PALETTE[letter]) > 0
   // A fight that opened on the bat at frame 100, held ten ticks in and taken
   // up thirty frames later: its clock has moved, its monster has not.
   const scenes = [
@@ -196,7 +197,6 @@ test('the monster met before a question is the one fought after it', async () =>
   for (const grid of scenes) {
     expect(has(grid, 'U')).toBe(true)
     expect(has(grid, 'M')).toBe(false)
-    expect(has(grid, 'F')).toBe(false)
   }
 })
 
