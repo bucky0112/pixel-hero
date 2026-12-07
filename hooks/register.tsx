@@ -10,7 +10,7 @@ import type { ProjectorStats } from './projector'
 import { drawScene, fit, killsAt, toRuns } from './scene'
 
 const PANE = 'pixel-hero'
-const TITLE = '勇者'
+const TITLE = 'Hero'
 const VIEW = 'scene' // the Image's key, which a blit names
 
 const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
@@ -41,9 +41,9 @@ async function enter($: StateDollar, next: HeroMode) {
 }
 
 const LABEL: Record<HeroMode, string> = {
-  walk: '勇者前進中…',
-  battle: '⚔ 戰鬥中！',
-  victory: '★ 勝利！',
+  walk: 'The hero walks on…',
+  battle: '⚔ In battle!',
+  victory: '★ Victory!',
 }
 
 export const register: Register = on => {
@@ -90,24 +90,24 @@ export const register: Register = on => {
   on('command.run', { command: 'hero' }, async ($, e) => {
     const wanted = e.args.trim()
     if (wanted === 'debug') {
-      if (!stats) return { text: '勇者還沒開始播放。' }
+      if (!stats) return { text: 'The hero has not started yet.' }
       const lines = [
-        `畫法 ${await read($, style)}，傳送方式 ${stats.via}`,
-        `已顯示 ${stats.shown} 格，跳過 ${stats.skipped} 格，被拒 ${stats.denied} 格`,
-        `最近一格：寫檔 ${stats.writeMs}ms，送出 ${stats.blitMs}ms（每格間隔 ${TICK_MS}ms）`,
+        `Drawn as ${await read($, style)}, frames sent by ${stats.via}`,
+        `${stats.shown} frames shown, ${stats.skipped} skipped, ${stats.denied} refused`,
+        `Last frame: ${stats.writeMs}ms to write, ${stats.blitMs}ms to send (a frame every ${TICK_MS}ms)`,
       ]
-      if (stats.lastDeny) lines.push(`最近被拒原因：${stats.lastDeny}`)
-      if (stats.fileError) lines.push(`已放棄檔案方式：${stats.fileError}`)
+      if (stats.lastDeny) lines.push(`Last refusal: ${stats.lastDeny}`)
+      if (stats.fileError) lines.push(`Files given up: ${stats.fileError}`)
 
       return { text: lines.join('\n') }
     }
     if (wanted !== '' && wanted !== 'image' && wanted !== 'blocks') {
-      return { text: '用法：/hero、/hero image（真圖片）、/hero blocks（半格字元）、/hero debug' }
+      return { text: 'Usage: /hero, /hero image (a real picture), /hero blocks (half-block characters), /hero debug' }
     }
     if (wanted !== '') await update($, style, () => wanted)
     await $.ui.open({ id: PANE, title: TITLE })
 
-    return { text: wanted === '' ? '勇者面板已開啟。' : `勇者面板改用 ${wanted} 畫法。` }
+    return { text: wanted === '' ? 'The hero pane is open.' : `The hero pane now draws as ${wanted}.` }
   })
 
   on('session.state', async ($, e, next) => {
@@ -126,7 +126,7 @@ export const register: Register = on => {
     const felled = now === 'battle' ? killsAt((await read($, frame)) - began) : 0
     const label = (
       <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={now === 'victory' ? '#e0b03a' : undefined}>
-        {felled > 0 ? `${LABEL[now]} 已擊倒 ${felled}` : LABEL[now]}
+        {felled > 0 ? `${LABEL[now]} ${felled} felled` : LABEL[now]}
       </Text>
     )
 

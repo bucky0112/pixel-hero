@@ -4,9 +4,6 @@ A Claude Code mod. A small pixel-art hero walks down a road in a side pane.
 While Claude is working, the hero fights monsters; when the turn ends, the
 hero celebrates and walks on.
 
-Claude Code 的 mod：側邊面板裡有個像素風的小勇者一直往前走。Claude 執行任務時，
-勇者會和怪物戰鬥；任務結束後慶祝一下，繼續上路。
-
 ![Walk, battle and victory frames](docs/preview.png)
 
 ## What it does

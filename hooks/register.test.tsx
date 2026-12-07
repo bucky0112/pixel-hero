@@ -5,7 +5,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'pixel-hero',
   props: {
-    title: '勇者',
+    title: 'Hero',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
@@ -19,11 +19,11 @@ test('the hero walks, fights while Claude works, then wins', async ($, on) => {
 
   // Each status in turn, the label checked on every surface.
   const steps = [
-    [{ status: 'idle' }, '勇者前進中…'],
-    [{ status: 'busy' }, '⚔ 戰鬥中！'],
-    [{ status: 'waiting', waitingFor: 'permission prompt' }, '⚔ 戰鬥中！'],
+    [{ status: 'idle' }, 'The hero walks on…'],
+    [{ status: 'busy' }, '⚔ In battle!'],
+    [{ status: 'waiting', waitingFor: 'permission prompt' }, '⚔ In battle!'],
     // The turn ends: the fight is won.
-    [{ status: 'idle' }, '★ 勝利！'],
+    [{ status: 'idle' }, '★ Victory!'],
   ] as const
 
   for (const [state, label] of steps) {
@@ -56,6 +56,6 @@ test('the pane is blocks until /hero image asks for a picture', async ($, on) =>
 
   // The desktop has no Image: it draws blocks whatever the style.
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await desktop.find({ type: 'Text', text: '勇者前進中…' }))?.text).toBe('勇者前進中…')
+  expect((await desktop.find({ type: 'Text', text: 'The hero walks on…' }))?.text).toBe('The hero walks on…')
   await desktop.unmount()
 })
