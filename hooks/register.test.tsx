@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { HURT } from './scene'
+
 const PANE = {
   plugin: 'pixel-hero',
   component: 'Pane',
@@ -14,14 +16,16 @@ const PANE = {
   },
 } as const
 
-test('the hero walks, fights while Claude works, then wins', async ($, on) => {
+test('the hero walks, fights while Claude works, guards while it waits, then wins', async ($, on) => {
   on('session.state', (_, e) => ({ status: e.status }))
 
   // Each status in turn, the label checked on every surface.
   const steps = [
     [{ status: 'idle' }, 'The hero walks on…'],
     [{ status: 'busy' }, '⚔ In battle!'],
-    [{ status: 'waiting', waitingFor: 'permission prompt' }, '⚔ In battle!'],
+    [{ status: 'waiting', waitingFor: 'permission prompt' }, '⚑ Needs your permission'],
+    [{ status: 'busy' }, '⚔ In battle!'],
+    [{ status: 'waiting', waitingFor: 'input needed' }, '⚑ Waiting on you'],
     // The turn ends: the fight is won.
     [{ status: 'idle' }, '★ Victory!'],
   ] as const
@@ -58,4 +62,25 @@ test('the pane is blocks until /hero image asks for a picture', async ($, on) =>
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await desktop.find({ type: 'Text', text: 'The hero walks on…' }))?.text).toBe('The hero walks on…')
   await desktop.unmount()
+})
+
+test('a tool that fails strikes the hero, and its result goes on untouched', async ($, on) => {
+  on('session.state', (_, e) => ({ status: e.status }))
+  on('tool.call', (_, e) =>
+    e.tool === 'Bash' && e.command === 'false' ? { result: {}, isError: true } : { result: {} },
+  )
+  const isStruck = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const texts = await ui.findAll({ type: 'Text' })
+    await ui.unmount()
+
+    return texts.some(text => text.props.color === HURT)
+  }
+
+  await $.session.state({ status: 'busy' })
+  expect((await $.tool.call({ tool: 'Bash', command: 'true' })).isError).not.toBe(true)
+  expect(await isStruck()).toBe(false)
+
+  expect((await $.tool.call({ tool: 'Bash', command: 'false' })).isError).toBe(true)
+  expect(await isStruck()).toBe(true)
 })

@@ -2,12 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { Register, StateDollar } from 'claude-code'
 
 import type { HeroMode, HeroStyle } from '../types'
-import { TICK_MS, onStatus, onTick } from './hero-state'
+import { TICK_MS, beginsAt, onStatus, onTick } from './hero-state'
 import { paintScene, toBase64 } from './paint'
 import type { Picture } from './paint'
 import { createProjector } from './projector'
 import type { ProjectorStats } from './projector'
 import { drawScene, fit, killsAt, toRuns } from './scene'
+import type { Moment } from './scene'
 
 const PANE = 'pixel-hero'
 const TITLE = 'Hero'
@@ -16,6 +17,9 @@ const VIEW = 'scene' // the Image's key, which a blit names
 const mode = atom({ plugin: 'pixel-hero', key: 'mode' } as const, 'walk' as HeroMode)
 const frame = atom({ plugin: 'pixel-hero', key: 'frame' } as const, 0)
 const since = atom({ plugin: 'pixel-hero', key: 'since' } as const, 0)
+const held = atom({ plugin: 'pixel-hero', key: 'held' } as const, 0)
+const hurtAt = atom({ plugin: 'pixel-hero', key: 'hurtAt' } as const, null as number | null)
+const waitingFor = atom({ plugin: 'pixel-hero', key: 'waitingFor' } as const, '')
 const style = atom({ plugin: 'pixel-hero', key: 'style' } as const, 'blocks' as HeroStyle)
 
 // The clock's last reading, for the picture: its render hook draws from here
@@ -32,19 +36,31 @@ const toSource = (picture: Picture) => ({
   height: picture.height,
 })
 
-// Switches mode, noting the frame it began at.
+// Switches mode, noting the frame its clock starts from.
 async function enter($: StateDollar, next: HeroMode) {
-  if ((await read($, mode)) === next) return
+  const prev = await read($, mode)
+  if (prev === next) return
   const at = await read($, frame)
-  await update($, since, () => at)
+  const began = beginsAt(prev, next, at, await read($, since), await read($, held))
+  if (next === 'guard') await update($, held, () => at)
+  await update($, since, () => began)
   await update($, mode, () => next)
 }
+
+// What the scene shows beside the mode.
+const momentOf = async ($: StateDollar): Promise<Moment> => ({
+  held: await read($, held),
+  hurtAt: (await read($, hurtAt)) ?? undefined,
+})
 
 const LABEL: Record<HeroMode, string> = {
   walk: 'The hero walks on…',
   battle: '⚔ In battle!',
+  guard: '⚑ Waiting on you',
   victory: '★ Victory!',
 }
+const ASKING = '⚑ Needs your permission'
+const COLOR: Partial<Record<HeroMode, string>> = { guard: '#6cc0ff', victory: '#e0b03a' }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -70,7 +86,14 @@ export const register: Register = on => {
         await enter($, onTick(await read($, mode), now - began))
         live.frame = now
         if (live.columns === 0 || (await read($, style)) !== 'image') return
-        const picture = paintScene(await read($, mode), now, live.columns, await read($, since), live.height)
+        const picture = paintScene(
+          await read($, mode),
+          now,
+          live.columns,
+          await read($, since),
+          live.height,
+          await momentOf($),
+        )
         // Nothing mounted (the pane is closed): rest until it is drawn again.
         if (!(await projector.show(picture))) live.columns = 0
       })()
@@ -111,22 +134,38 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
+    await update($, waitingFor, () => e.waitingFor ?? '')
     await enter($, onStatus(await read($, mode), e.status))
 
     return next(e)
   })
+
+  // Watches every tool call and changes none: one that fails, or is refused,
+  // strikes the hero. Should the watching itself fail, the call's own answer
+  // still goes on.
+  on('tool.call', async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny !== undefined || ran.isError === true) {
+      const at = await read($, frame)
+      await update($, hurtAt, () => at)
+    }
+
+    return ran
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
     const { Box, Text } = elements
     const now = await read($, mode)
     const began = await read($, since)
+    const moment = await momentOf($)
+    const words = now === 'guard' && (await read($, waitingFor)) === 'permission prompt' ? ASKING : LABEL[now]
     const { width, height } = fit(e.props.bodyColumns, e.props.scroll.bodyRows, e.props.placement)
     // A long fight counts the monsters felled so far.
     const felled = now === 'battle' ? killsAt((await read($, frame)) - began) : 0
     const label = (
-      <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={now === 'victory' ? '#e0b03a' : undefined}>
-        {felled > 0 ? `${LABEL[now]} ${felled} felled` : LABEL[now]}
+      <Text dimColor={now === 'walk'} bold={now !== 'walk'} color={COLOR[now]}>
+        {felled > 0 ? `${words} ${felled} felled` : words}
       </Text>
     )
 
@@ -135,18 +174,18 @@ export const register: Register = on => {
       const { Image } = elements
       live.columns = width
       live.height = height
-      const picture = paintScene(now, live.frame, width, began, height)
+      const picture = paintScene(now, live.frame, width, began, height, moment)
 
       return (
         <Box flexDirection="column">
-          <Image key={VIEW} source={toSource(picture)} columns={width} rows={height / 2} alt={LABEL[now]} />
+          <Image key={VIEW} source={toSource(picture)} columns={width} rows={height / 2} alt={words} />
           {label}
         </Box>
       )
     }
 
     live.columns = 0
-    const lines = toRuns(drawScene(now, await read($, frame), width, began, height))
+    const lines = toRuns(drawScene(now, await read($, frame), width, began, height, moment))
 
     return (
       <Box flexDirection="column">

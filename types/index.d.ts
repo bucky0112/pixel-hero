@@ -1,4 +1,5 @@
-export type HeroMode = 'walk' | 'battle' | 'victory'
+// `guard`: a fight held while the session waits on the person.
+export type HeroMode = 'walk' | 'battle' | 'guard' | 'victory'
 
 // How the pane is drawn: a picture where the terminal shows them, or blocks
 // of text anywhere.
@@ -6,7 +7,18 @@ export type HeroStyle = 'image' | 'blocks'
 
 declare module 'claude-code' {
   interface PluginState {
-    // `since`: the frame the current mode began at.
-    'pixel-hero': { mode: HeroMode; frame: number; since: number; style: HeroStyle }
+    'pixel-hero': {
+      mode: HeroMode
+      frame: number
+      // The frame the current mode began at; through a guard, the fight's.
+      since: number
+      // The frame the last guard began at.
+      held: number
+      // The frame a tool last failed at, if one has.
+      hurtAt: number | null
+      // What the session waits on while on guard, as `session.state` names it.
+      waitingFor: string
+      style: HeroStyle
+    }
   }
 }

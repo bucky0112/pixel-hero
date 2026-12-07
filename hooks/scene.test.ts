@@ -1,13 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
-import { HEIGHT, HURT, PALETTE, WAVE, WIDTH, drawScene, fit, killsAt, sprite, toRuns } from './scene'
+import { HEIGHT, HURT, PALETTE, WAVE, WIDTH, drawScene, fit, holdAt, killsAt, sprite, toRuns } from './scene'
 
 test('a sprite with uneven rows fails, naming the row', async () => {
   expect(() => sprite('bad', ['KK', 'K'])).toThrow(/bad.*row 1/)
 })
 
 test('every pixel of both scenes is painted', async () => {
-  for (const mode of ['walk', 'battle'] as const) {
+  for (const mode of ['walk', 'battle', 'guard'] as const) {
     const grid = drawScene(mode, 0)
 
     expect(grid.length).toBe(HEIGHT)
@@ -85,7 +85,7 @@ test('entering battle keeps the road where the walk left it', async () => {
 })
 
 test('a scene stays within a run budget the pane can draw', async () => {
-  for (const mode of ['walk', 'battle', 'victory'] as const) {
+  for (const mode of ['walk', 'battle', 'guard', 'victory'] as const) {
     for (const frame of [0, 1, 2, 3]) {
       const runs = toRuns(drawScene(mode, frame)).reduce((sum, line) => sum + line.length, 0)
 
@@ -139,7 +139,7 @@ test('the hero is whole wherever there is room for one, and small scenes still d
   const hair = count(drawScene('battle', 0), PALETTE.H)
 
   expect(count(drawScene('battle', 0, 24, 0, 24), PALETTE.H)).toBe(hair)
-  for (const mode of ['walk', 'battle', 'victory'] as const) {
+  for (const mode of ['walk', 'battle', 'guard', 'victory'] as const) {
     for (const tick of [0, 6, 19, 22]) {
       const grid = drawScene(mode, tick, 12, 0, 20)
 
@@ -162,13 +162,46 @@ test('the hero springs aside from the monster\'s lunge, unhurt', async () => {
   expect(heroLeft(drawScene('battle', 8))).toBe(stood)
 })
 
-test('now and then the dodge fails: the hero flashes, struck', async () => {
-  // The second lunge of every other wave lands.
-  const struck = WAVE + 14
+test('the hero is struck when a tool fails, and never otherwise', async () => {
+  for (let tick = 0; tick < WAVE * 2; tick++) expect(count(drawScene('battle', tick), HURT)).toBe(0)
 
-  expect(count(drawScene('battle', struck - 1), HURT)).toBe(0)
-  expect(count(drawScene('battle', struck), HURT)).toBeGreaterThan(0)
-  expect(count(drawScene('battle', 14), HURT)).toBe(0)
+  const struck = (frame: number) => count(drawScene('battle', frame, WIDTH, 0, HEIGHT, { hurtAt: 5 }), HURT)
+  expect(struck(4)).toBe(0)
+  expect(struck(5)).toBeGreaterThan(0)
+  expect(struck(6)).toBeGreaterThan(0)
+  expect(struck(7)).toBe(0)
+  // On the road there is nothing to be struck by.
+  expect(count(drawScene('walk', 5, WIDTH, 0, HEIGHT, { hurtAt: 5 }), HURT)).toBe(0)
+})
+
+test('a held fight stands at the start of its beat, or at the next monster', async () => {
+  expect(holdAt(5)).toBe(0)
+  expect(holdAt(10)).toBe(8)
+  expect(holdAt(18)).toBe(16)
+  // The monster already felled: the next one is met, fresh.
+  expect(holdAt(19)).toBe(WAVE)
+  expect(holdAt(WAVE + 3)).toBe(WAVE)
+  expect(killsAt(holdAt(19))).toBe(killsAt(19))
+})
+
+test('on guard the hero holds a shield and the fight stands still', async () => {
+  // A fight begun at frame 0 and held at its eighth tick.
+  const guard = (frame: number) => drawScene('guard', frame, WIDTH, 0, HEIGHT, { held: 8 })
+  const top = (grid: string[][], color: string) => grid.findIndex(row => row.includes(color))
+  const stood = guard(8)
+
+  expect(count(stood, PALETTE.G)).toBeGreaterThan(0)
+  expect(count(drawScene('battle', 8), PALETTE.G)).toBe(0)
+  for (let frame = 9; frame < 8 + WAVE * 2; frame++) {
+    const grid = guard(frame)
+    // The same monster, as hurt as it was, hovering in place; the hero planted.
+    expect(count(grid, PALETTE.r)).toBe(count(stood, PALETTE.r))
+    expect(Math.abs(top(grid, PALETTE.M) - top(stood, PALETTE.M))).toBeLessThan(2)
+    expect(heroLeft(grid)).toBe(heroLeft(stood))
+    expect(count(grid, PALETTE.X)).toBe(0)
+  }
+  // It breathes all the same.
+  expect(guard(8)).not.toEqual(guard(9))
 })
 
 test('the hero wears a leaf, a mustard cape and red boots', async () => {
